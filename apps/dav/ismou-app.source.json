@@ -2,6 +2,6 @@
   "id": "dav",
   "name": "Other servers",
   "description": "Contacts, calendars and files of Nextcloud, iCloud and other servers, shown with yours.",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "icon": "icon.svg"
 }
