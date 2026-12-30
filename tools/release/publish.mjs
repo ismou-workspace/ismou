@@ -79,6 +79,16 @@ function tryRun(command, commandArgs) {
   return { ok: result.status === 0, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 }
 
+// Tags record immutable published outputs (an npm version, a GitHub release).
+// Create the tag locally when absent — a re-run fetches it from the remote —
+// and push it immediately: a later phase failing must not lose the record,
+// and gh release create --verify-tag checks the tag on the remote.
+function ensureTag(tag) {
+  const exists = tryRun('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}`]);
+  if (!exists.ok) run('git', ['tag', tag]);
+  run('git', ['push', 'origin', `refs/tags/${tag}`]);
+}
+
 function readJson(path) {
   return JSON.parse(readFileSync(join(ROOT, path), 'utf-8'));
 }
@@ -275,7 +285,7 @@ function publishNpm(pending) {
     if (!waitForNpmVersion(artifact.name, version)) {
       throw new Error(`${artifact.name}@${version} not visible on npm after publishing`);
     }
-    run('git', ['tag', tagOf(artifact, version)]);
+    ensureTag(tagOf(artifact, version));
     console.log(`  ${artifact.name}@${version}: published and tagged`);
   }
 }
@@ -352,8 +362,9 @@ function publishBundles(pending) {
     if (!existsSync(bundleFile)) throw new Error(`Bundle not found: ${bundleFile}`);
     const sha256 = sha256Of(bundleFile);
 
-    // The immutable output first: tag + GitHub release + asset.
-    run('git', ['tag', tag]);
+    // The immutable output first: tag + GitHub release + asset. The tag must
+    // be on the remote before the release: --verify-tag checks it there.
+    ensureTag(tag);
     run('gh', [
       'release',
       'create',
