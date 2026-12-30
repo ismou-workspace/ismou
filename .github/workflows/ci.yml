@@ -64,6 +64,8 @@ jobs:
       - name: Run typecheck
         run: pnpm typecheck
       - name: Run tests
-        run: pnpm test
+        # Two packages at a time: the pass tests derive Argon2 keys (64 MiB, 3 rounds),
+        # and every package at once starves them on the runner.
+        run: pnpm --recursive --workspace-concurrency=2 --if-present test
       - name: Run build
         run: pnpm build
