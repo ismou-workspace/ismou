@@ -2,6 +2,6 @@
   "id": "mail",
   "name": "Mail",
   "description": "Mailboxes on your own domains, and every other one connected over IMAP.",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "icon": "icon.svg"
 }
