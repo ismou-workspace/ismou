@@ -1,7 +1,7 @@
 name: GHCR access probe (temporary)
 
 # Temporary migration probe: verify that this repository's GITHUB_TOKEN can push
-# to the EXISTING ghcr.io/ismou-workspace/* container packages (created by the old
+# to every EXISTING ghcr.io/ismou-workspace/* container package (created by the old
 # per-app repositories). Deleted after the migration cutover.
 on:
   workflow_dispatch:
@@ -20,21 +20,38 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push a unique probe tag to the existing notes package
+      - name: Push a unique probe tag to every package
         run: |
           mkdir -p /tmp/probe && cd /tmp/probe
           printf 'FROM scratch\nLABEL probe="ismou-monorepo-migration"\n' > Dockerfile
-          docker build -t ghcr.io/ismou-workspace/notes:migration-access-probe .
-          docker push ghcr.io/ismou-workspace/notes:migration-access-probe
+          docker build -t probe:local .
+          failed=0
+          DIGEST=""
+          for pkg in core notes calendar contacts dav drive google mail office pass; do
+            docker tag probe:local "ghcr.io/ismou-workspace/$pkg:migration-access-probe"
+            if OUT=$(docker push "ghcr.io/ismou-workspace/$pkg:migration-access-probe" 2>&1); then
+              echo "OK $pkg"
+              if [ -z "$DIGEST" ]; then
+                DIGEST=$(echo "$OUT" | grep -o 'digest: sha256:[a-f0-9]*' | head -1 | cut -d' ' -f2)
+              fi
+            else
+              echo "DENIED $pkg"
+              failed=1
+            fi
+          done
+          echo "$DIGEST" > /tmp/probe/digest.txt
+          exit $failed
 
-      - name: Remove the probe manifest (unique digest, shared with nothing)
+      - name: Remove the probe manifests (unique digest, shared with nothing)
         if: always()
         run: |
-          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' ghcr.io/ismou-workspace/notes:migration-access-probe 2>/dev/null | cut -d@ -f2)
-          if [ -n "$DIGEST" ]; then
-            TOKEN=$(curl -s -u "${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}" "https://ghcr.io/token?scope=repository:ismou-workspace/notes:pull,push" | jq -r .token)
-            curl -s -X DELETE -H "Authorization: Bearer $TOKEN" "https://ghcr.io/v2/ismou-workspace/notes/manifests/$DIGEST"
-            echo "probe cleanup attempted for $DIGEST"
-          else
-            echo "no probe image present, nothing to clean"
+          DIGEST=$(cat /tmp/probe/digest.txt 2>/dev/null)
+          if [ -z "$DIGEST" ]; then
+            echo "no digest captured, nothing to clean"
+            exit 0
           fi
+          for pkg in core notes calendar contacts dav drive google mail office pass; do
+            TOKEN=$(curl -s -u "${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}" "https://ghcr.io/token?scope=repository:ismou-workspace/$pkg:pull,push" | jq -r .token)
+            curl -s -X DELETE -H "Authorization: Bearer $TOKEN" "https://ghcr.io/v2/ismou-workspace/$pkg/manifests/$DIGEST" > /dev/null
+            echo "cleanup attempted for $pkg"
+          done
