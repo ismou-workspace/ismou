@@ -49,7 +49,15 @@ jobs:
           cache: "pnpm"
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Select affected packages
+        # What this push must verify: the changed packages and everything that
+        # depends on them. Root changes and unreadable diffs verify everything;
+        # generated pointer commits verify no code.
+        run: |
+          BEFORE="${{ github.event.pull_request.base.sha || github.event.before }}"
+          node tools/ci/affected.mjs --before "$BEFORE" --after "${{ github.sha }}"
       - name: Install Playwright browser
+        if: ${{ env.NEEDS_PLAYWRIGHT == '1' }}
         # The playground's browser tests need the chromium binary, which the
         # runner does not ship; install it with its system dependencies.
         run: pnpm --filter @ismou-workspace/playground exec playwright install --with-deps chromium
@@ -62,10 +70,13 @@ jobs:
       - name: Run lint
         run: pnpm lint
       - name: Run typecheck
-        run: pnpm typecheck
+        if: ${{ env.AFFECTED_MODE != 'none' }}
+        run: pnpm --recursive ${{ env.PNPM_FILTERS }} --if-present typecheck
       - name: Run tests
+        if: ${{ env.AFFECTED_MODE != 'none' }}
         # Two packages at a time: the pass tests derive Argon2 keys (64 MiB, 3 rounds),
         # and every package at once starves them on the runner.
-        run: pnpm --recursive --workspace-concurrency=2 --if-present test
+        run: pnpm --recursive --workspace-concurrency=2 ${{ env.PNPM_FILTERS }} --if-present test
       - name: Run build
-        run: pnpm build
+        if: ${{ env.AFFECTED_MODE != 'none' }}
+        run: pnpm --recursive ${{ env.PNPM_FILTERS }} --if-present build
