@@ -2,13 +2,13 @@
   "id": "dav",
   "name": "Other servers",
   "description": "Contacts, calendars and files of Nextcloud, iCloud and other servers, shown with yours.",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "icon": "icon.svg",
   "format": 1,
   "platform": "1.2.0",
   "runtime": 1,
   "bundle": {
-    "url": "https://github.com/ismou-workspace/ismou/releases/download/dav@1.0.4/ismou-dav-1.0.4.tar.gz",
-    "sha256": "c407b446f05e4b9b903f5d107b9a2111a9044810705940eaf5eb7724c526b492"
+    "url": "https://github.com/ismou-workspace/ismou/releases/download/dav@1.0.5/ismou-dav-1.0.5.tar.gz",
+    "sha256": "8ae05a2617cf0b934b998077cd130a1a5ff4df94e19e0d8d624e83473fbfaefb"
   }
 }

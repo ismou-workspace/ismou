@@ -2,13 +2,13 @@
   "id": "contacts",
   "name": "Contacts",
   "description": "Address books shared with the people you choose.",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "icon": "icon.svg",
   "format": 1,
   "platform": "1.2.0",
   "runtime": 1,
   "bundle": {
-    "url": "https://github.com/ismou-workspace/ismou/releases/download/contacts@1.0.4/ismou-contacts-1.0.4.tar.gz",
-    "sha256": "e0f30b111d206673c8fd3cb676c76d4b7adcdce8450b88f646738965b675e073"
+    "url": "https://github.com/ismou-workspace/ismou/releases/download/contacts@1.0.5/ismou-contacts-1.0.5.tar.gz",
+    "sha256": "04a6770d9178a53ee75ddd2a1089204598e5649de8f027394069f162afa4c764"
   }
 }

@@ -2,13 +2,13 @@
   "id": "notes",
   "name": "Notes",
   "description": "Notes, checklists and ideas, written together in real time.",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "icon": "icon.svg",
   "format": 1,
   "platform": "1.2.0",
   "runtime": 1,
   "bundle": {
-    "url": "https://github.com/ismou-workspace/ismou/releases/download/notes@1.0.4/ismou-notes-1.0.4.tar.gz",
-    "sha256": "a79392d6c3014847972401bebf00f3db65b440efcede9b2c0478347fc16dea22"
+    "url": "https://github.com/ismou-workspace/ismou/releases/download/notes@1.0.5/ismou-notes-1.0.5.tar.gz",
+    "sha256": "e989525db4ed53fa6040269f5014b86354fa959c2d20f77a754ea69eef55353c"
   }
 }

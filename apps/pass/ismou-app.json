@@ -2,13 +2,13 @@
   "id": "pass",
   "name": "Pass",
   "description": "Your passwords, codes and passkeys, end-to-end encrypted, filled in by its browser extension.",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "icon": "icon.svg",
   "format": 1,
   "platform": "1.2.0",
   "runtime": 1,
   "bundle": {
-    "url": "https://github.com/ismou-workspace/ismou/releases/download/pass@1.0.3/ismou-pass-1.0.3.tar.gz",
-    "sha256": "4e1752a26431e3d8a473d1d4d3579e0c04590937af5a7df16ab66feae970db0a"
+    "url": "https://github.com/ismou-workspace/ismou/releases/download/pass@1.1.0/ismou-pass-1.1.0.tar.gz",
+    "sha256": "9f70e7483495f1c26976168c018274296337edaefaac07022ed5975df658d362"
   }
 }
