@@ -110,6 +110,24 @@ function npmVersionExists(name, version) {
   return result.ok && result.stdout.trim() === version;
 }
 
+/**
+ * Wait for a just-published version to become visible. npm accepts the publish
+ * before its registry finishes propagating (observed ~75s), so a single immediate
+ * check reports a spurious failure on every release.
+ */
+function waitForNpmVersion(name, version, attempts = 12, delaySeconds = 15) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (npmVersionExists(name, version)) return true;
+    if (attempt < attempts) {
+      console.log(
+        `  ${name}@${version}: not visible yet, retrying in ${delaySeconds}s (${attempt}/${attempts})`,
+      );
+      tryRun('sleep', [String(delaySeconds)]);
+    }
+  }
+  return false;
+}
+
 /** Whether a GitHub release exists for a tag. */
 function releaseExists(tag) {
   const result = tryRun('gh', ['release', 'view', tag, '--json', 'tagName']);
@@ -236,7 +254,7 @@ function publishNpm(pending) {
       'public',
       '--no-git-checks',
     ]);
-    if (!npmVersionExists(artifact.name, version)) {
+    if (!waitForNpmVersion(artifact.name, version)) {
       throw new Error(`${artifact.name}@${version} not visible on npm after publishing`);
     }
     run('git', ['tag', tagOf(artifact, version)]);

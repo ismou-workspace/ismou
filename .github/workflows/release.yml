@@ -90,7 +90,7 @@ jobs:
         if: steps.plan.outputs.count != '0'
         run: node tools/release/publish.mjs images
 
-      - name: Commit generated pointer updates (direct-push mode)
+      - name: Commit generated pointer updates and push release tags (direct-push mode)
         if: steps.plan.outputs.count != '0'
         run: |
           git config user.name "ismou-release[bot]"
@@ -98,16 +98,23 @@ jobs:
           git add apps/*/ismou-app.json core/ismou-release.json
           if git diff --cached --quiet; then
             echo "No pointer changes to commit"
-            exit 0
+          else
+            git commit -m "release: update generated published pointers"
           fi
-          git commit -m "release: update generated published pointers"
           # A non-fast-forward rejection restarts from the newest main (bounded
           # retries); on exhaustion the previous pointers stay intact (plan 6.3).
+          pushed=0
           for attempt in 1 2 3; do
             if git push origin HEAD:main; then
-              exit 0
+              pushed=1
+              break
             fi
             git pull --rebase origin main
           done
-          echo "Pointer push failed after retries; previous pointers intact" >&2
-          exit 1
+          if [ "$pushed" != "1" ]; then
+            echo "Pointer push failed after retries; previous pointers intact" >&2
+            exit 1
+          fi
+          # The publish phases tag each released artifact in the runner; push those
+          # tags so the repository records what was released (plan.mjs reads them).
+          git push origin --tags
