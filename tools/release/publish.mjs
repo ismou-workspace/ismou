@@ -480,6 +480,23 @@ function pointerMode() {
 
 // --- Main ----------------------------------------------------------------------------
 
+// The plan the workflow's plan step wrote (release-plan.json at the root):
+// the pending list as it was before any phase moved a pointer. Falls back
+// to a fresh computation outside the workflow.
+function planPending() {
+  const planFile = join(ROOT, 'release-plan.json');
+  if (!existsSync(planFile)) return pendingArtifacts();
+  return JSON.parse(readFileSync(planFile, 'utf-8'))
+    .map(({ id, version }) => ({ artifact: artifactById.get(id), version }))
+    .filter(({ artifact }) => artifact);
+}
+
+// The version the published pointer currently names.
+function publishedVersion(artifact) {
+  if (!artifact.publishedPointer) throw new Error(`${artifact.id} has no published pointer`);
+  return readJson(artifact.publishedPointer).version;
+}
+
 try {
   if (args.includes('--pointer')) {
     pointerMode();
@@ -504,7 +521,19 @@ try {
   } else if (command === 'bundles') {
     publishBundles(pendingArtifacts());
   } else if (command === 'images') {
-    publishImages(pendingArtifacts());
+    // The workflow runs the phases as separate steps: by images time the
+    // bundles phase has already moved the pointers, so recomputing the
+    // pending list would find nothing. Read the plan the plan step wrote
+    // instead. --artifact <id> publishes the image of what the pointer
+    // currently names (recovery, workflow_dispatch).
+    const only = flagValue('--artifact');
+    if (only) {
+      const artifact = artifactById.get(only);
+      if (!artifact) throw new Error(`Unknown artifact ID: ${only}`);
+      publishImages([{ artifact, version: publishedVersion(artifact) }]);
+    } else {
+      publishImages(planPending());
+    }
   } else if (command === 'all') {
     const pending = pendingArtifacts();
     publishNpm(pending);
