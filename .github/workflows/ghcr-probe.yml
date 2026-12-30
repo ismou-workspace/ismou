@@ -52,6 +52,6 @@ jobs:
           fi
           for pkg in core notes calendar contacts dav drive google mail office pass; do
             TOKEN=$(curl -s -u "${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}" "https://ghcr.io/token?scope=repository:ismou-workspace/$pkg:pull,push" | jq -r .token)
-            curl -s -X DELETE -H "Authorization: Bearer $TOKEN" "https://ghcr.io/v2/ismou-workspace/$pkg/manifests/$DIGEST" > /dev/null
-            echo "cleanup attempted for $pkg"
+            echo "=== $pkg (digest $DIGEST) ==="
+            curl -s -w "\nHTTP %{http_code}\n" -X DELETE -H "Authorization: Bearer $TOKEN" "https://ghcr.io/v2/ismou-workspace/$pkg/manifests/$DIGEST"
           done
