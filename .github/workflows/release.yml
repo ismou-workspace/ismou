@@ -80,6 +80,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      - name: Publish browser extensions (GitHub releases + zips)
+        id: extensions
+        if: steps.plan.outputs.count != '0'
+        run: node tools/release/publish.mjs extensions
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       - name: Log in to GHCR
         if: ${{ steps.plan.outputs.count != '0' || inputs.artifact != '' }}
         uses: docker/login-action@v3

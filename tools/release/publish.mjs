@@ -9,8 +9,9 @@
  *   node tools/release/publish.mjs plan [--json]          # pending artifacts (read-only)
  *   node tools/release/publish.mjs npm [--dry-run]        # pending npm packages, topological order
  *   node tools/release/publish.mjs bundles [--dry-run]    # app/core bundles + GitHub releases + pointers
+ *   node tools/release/publish.mjs extensions [--dry-run] # browser extension zips + GitHub releases
  *   node tools/release/publish.mjs images [--dry-run]     # container images, versioned then latest
- *   node tools/release/publish.mjs all [--dry-run]        # npm, then bundles, then images
+ *   node tools/release/publish.mjs all [--dry-run]        # npm, then bundles, then extensions, then images
  *   node tools/release/publish.mjs --pointer <artifact-id> --bundle-sha256 <hex> [--bundle-url <url>]
  *
  * The pointer publisher (--pointer) updates only the generated pointer file owned by the
@@ -26,7 +27,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildGraph, scanWorkspace, topologicalOrder } from './graph.mjs';
@@ -403,6 +404,83 @@ function publishBundles(pending) {
   }
 }
 
+// --- Phase: extensions -------------------------------------------------------------
+
+function publishExtensions(pending) {
+  const extensionPending = pending.filter(({ artifact }) => artifact.kind === 'extension');
+  if (!extensionPending.length) {
+    console.log('extensions: nothing pending');
+    return;
+  }
+  const tags = existingTags();
+  console.log(`extensions: ${extensionPending.length} artifact(s) to release`);
+  for (const { artifact, version } of extensionPending) {
+    const tag = tagOf(artifact, version);
+    // The extension's folder is the directory of its source version file.
+    const [sourceFile] = artifact.sourceVersion.split('#/');
+    const packFolder = join(ROOT, dirname(sourceFile));
+
+    if (tags.has(tag) && releaseExists(tag)) {
+      console.log(`  ${artifact.id}@${version}: tag and release exist, skipped`);
+      continue;
+    }
+
+    console.log(`  building ${artifact.id}@${version}`);
+    // Build the extension for every browser, then pack the distributable zips.
+    run('pnpm', ['--dir', packFolder, 'build']);
+    run('pnpm', ['--dir', packFolder, 'zip']);
+
+    const outFolder = join(packFolder, '.output');
+    const zips = existsSync(outFolder)
+      ? readdirSync(outFolder)
+          .filter((f) => f.endsWith('.zip'))
+          .sort()
+      : [];
+    if (!zips.length) throw new Error(`No zips found in ${outFolder}`);
+
+    if (dryRun) {
+      console.log(
+        `  [dry-run] would tag ${tag}, create the GitHub release with ${zips.join(', ')}`,
+      );
+      continue;
+    }
+
+    const zipPaths = zips.map((z) => join(outFolder, z));
+
+    // The immutable output first: tag + GitHub release + assets. The tag must
+    // be on the remote before the release: --verify-tag checks it there.
+    ensureTag(tag);
+    run('gh', [
+      'release',
+      'create',
+      tag,
+      ...zipPaths,
+      '--title',
+      `${artifact.id} ${version}`,
+      '--verify-tag',
+    ]);
+
+    // Verify every asset is downloadable before recording the release.
+    for (const zip of zips) {
+      const download = tryRun('gh', [
+        'release',
+        'download',
+        tag,
+        '--pattern',
+        zip,
+        '--dir',
+        '/tmp/ismou-verify',
+        '--clobber',
+      ]);
+      if (!download.ok) {
+        throw new Error(`${artifact.id}: release asset ${zip} verification failed`);
+      }
+    }
+
+    console.log(`  ${artifact.id}@${version}: released (${zips.length} zips)`);
+  }
+}
+
 // --- Phase: images -----------------------------------------------------------------
 
 function publishImages(pending) {
@@ -520,6 +598,8 @@ try {
     publishNpm(pendingArtifacts());
   } else if (command === 'bundles') {
     publishBundles(pendingArtifacts());
+  } else if (command === 'extensions') {
+    publishExtensions(pendingArtifacts());
   } else if (command === 'images') {
     // The workflow runs the phases as separate steps: by images time the
     // bundles phase has already moved the pointers, so recomputing the
@@ -538,10 +618,11 @@ try {
     const pending = pendingArtifacts();
     publishNpm(pending);
     publishBundles(pending);
+    publishExtensions(pending);
     publishImages(pending);
   } else {
     console.error(
-      'Usage: node tools/release/publish.mjs <plan|npm|bundles|images|all> [--dry-run] [--json]',
+      'Usage: node tools/release/publish.mjs <plan|npm|bundles|extensions|images|all> [--dry-run] [--json]',
     );
     console.error(
       '       node tools/release/publish.mjs --pointer <id> --bundle-sha256 <hex> [--bundle-url <url>]',
