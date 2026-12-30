@@ -5,7 +5,7 @@ import {
   ToolEffectSchema,
 } from '@ismou-workspace/contracts';
 import { z } from 'zod';
-import { ThingRefSchema } from './entity-cards';
+import { ThingRefSchema } from './entity-cards.ts';
 
 /*
  * What an answer waits for (the person's agreement, a page's action), and the trace of what it

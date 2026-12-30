@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ConversationSummarySchema } from './turns';
+import { ConversationSummarySchema } from './turns.ts';
 
 /* Search across Artemis: the account's conversations by their title, and their messages. */
 

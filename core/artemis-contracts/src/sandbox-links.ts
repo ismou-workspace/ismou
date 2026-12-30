@@ -1,5 +1,5 @@
-import { SANDBOX_HOME } from './turns';
-import { SANDBOX_LINK_SCHEME } from './visual-blocks';
+import { SANDBOX_HOME } from './turns.ts';
+import { SANDBOX_LINK_SCHEME } from './visual-blocks.ts';
 
 /** A path of the sandbox, absolute and normalized: a relative one starts at its home. */
 export function sandboxPath(path: string): string {

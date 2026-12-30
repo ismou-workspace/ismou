@@ -1,8 +1,8 @@
 import type { UIMessage, UIMessageChunk } from 'ai';
 import { z } from 'zod';
-import { ActionTraceSchema, APPROVAL_OUTCOMES, WaitSchema } from './approvals';
-import { EntityCardDataSchema } from './entity-cards';
-import { REASONING_LEVELS } from './services';
+import { ActionTraceSchema, APPROVAL_OUTCOMES, WaitSchema } from './approvals.ts';
+import { EntityCardDataSchema } from './entity-cards.ts';
+import { REASONING_LEVELS } from './services.ts';
 import {
   ANSWER_STATUSES,
   ConversationFileSchema,
@@ -10,7 +10,7 @@ import {
   MessageEntitySchema,
   type TOOL_NAMES,
   ToolResultSchema,
-} from './turns';
+} from './turns.ts';
 
 /*
  * The messages of a conversation, in the AI SDK's UI message format: what `GET` of a

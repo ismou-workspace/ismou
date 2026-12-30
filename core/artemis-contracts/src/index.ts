@@ -1,11 +1,11 @@
 /* Contracts of the Artemis app: its API, and the visuals its assistant writes. */
 
-export * from './api-paths';
-export * from './approvals';
-export * from './capabilities';
-export * from './compaction';
-export * from './entity-cards';
-export * from './memory';
+export * from './api-paths.ts';
+export * from './approvals.ts';
+export * from './capabilities.ts';
+export * from './compaction.ts';
+export * from './entity-cards.ts';
+export * from './memory.ts';
 export {
   ANSWER_ERRORS,
   type AnswerError,
@@ -39,10 +39,10 @@ export {
   UIMessageSchema,
   type WaitData,
   WaitDataSchema,
-} from './messages';
-export * from './preferences';
-export { isEmojiAlone, type ReactionInput, ReactionInputSchema } from './reaction';
-export { sandboxLinkPath, sandboxPath } from './sandbox-links';
+} from './messages.ts';
+export * from './preferences.ts';
+export { isEmojiAlone, type ReactionInput, ReactionInputSchema } from './reaction.ts';
+export { sandboxLinkPath, sandboxPath } from './sandbox-links.ts';
 export {
   ConversationResultGroupSchema,
   MAX_SEARCH_QUERY_LENGTH,
@@ -60,8 +60,8 @@ export {
   SearchResultGroupSchema,
   type SearchResults,
   SearchResultsSchema,
-} from './search';
-export * from './services';
+} from './search.ts';
+export * from './services.ts';
 export {
   MAX_SKILL_BYTES,
   MAX_SKILL_DESCRIPTION_LENGTH,
@@ -71,8 +71,8 @@ export {
   SKILL_FILE,
   type Skill,
   SkillSchema,
-} from './skills';
-export * from './turns';
+} from './skills.ts';
+export * from './turns.ts';
 export {
   type ChoicesBlock,
   ChoicesBlockSchema,
@@ -89,4 +89,4 @@ export {
   type TrendChartBlock,
   TrendChartBlockSchema,
   VISUAL_LANGUAGES,
-} from './visual-blocks';
+} from './visual-blocks.ts';
