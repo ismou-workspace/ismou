@@ -49,6 +49,7 @@ const PROVIDER_NAMES: Readonly<Record<FeatureProvider, string>> = {
   anthropic: 'Anthropic',
   dormice: 'Dormice',
   typesafe: 'TypeSafe AI',
+  entrim: 'Entrim AI',
 };
 
 export interface ServiceSettingsServiceOptions {

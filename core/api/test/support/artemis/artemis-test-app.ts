@@ -665,6 +665,51 @@ export function createArtemisTest({
     }) as typeof globalThis.fetch,
   };
 
+  /** Entrim AI: OpenAI-compatible chat, it answers every request with `reply`. */
+  const entrim = {
+    reply: 'Hello from Entrim.',
+    requests: [] as { url: string; authorization: string | null; body: MistralBody }[],
+    fetch: (async (input, init) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.endsWith('/v1/models')) {
+        return Response.json({ data: [{ id: 'deepseek-v4.1-flash-1214' }] });
+      }
+      const authorization = new Headers(init?.headers).get('authorization');
+      const body = JSON.parse(String(init?.body ?? 'null')) as MistralBody;
+      entrim.requests.push({ url, authorization, body });
+      const usage = { prompt_tokens: 12, completion_tokens: 3, total_tokens: 15 };
+      const base = { id: 'cmpl-1', object: 'chat.completion.chunk', model: body.model };
+      if (!body.stream) {
+        return Response.json({
+          ...base,
+          object: 'chat.completion',
+          created: 1,
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: entrim.reply },
+              finish_reason: 'stop',
+            },
+          ],
+          usage,
+        });
+      }
+      const frames = [
+        {
+          ...base,
+          choices: [
+            { index: 0, delta: { role: 'assistant', content: entrim.reply }, finish_reason: null },
+          ],
+        },
+        { ...base, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage },
+      ];
+      return new Response(
+        `${frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join('')}data: [DONE]\n\n`,
+        { headers: { 'content-type': 'text/event-stream' } },
+      );
+    }) as typeof globalThis.fetch,
+  };
+
   /** The open web: pages and pictures by address. */
   const pages = new Map<string, WebPage>();
   const requested: string[] = [];
@@ -690,6 +735,7 @@ export function createArtemisTest({
     openaiFetch: openai.fetch,
     webFetch: web.fetch,
     anthropicFetch: melious.fetch,
+    entrimFetch: entrim.fetch,
     exaFetch: exa.fetch,
     typesafeFetch: typesafe.fetch,
     dormiceFetch: dormice.fetch,
@@ -843,6 +889,7 @@ export function createArtemisTest({
       }),
     melious: melious.state,
     mistral,
+    entrim,
     brave,
     openai,
     web,

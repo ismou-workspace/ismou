@@ -37,6 +37,7 @@ import { createModelCatalog } from './models/model-catalog';
 import { createModelSelectionRepository } from './models/model-selection.repository';
 import { createProviderHealth } from './models/provider-health';
 import { AnthropicProvider } from './models/providers/anthropic.provider';
+import { EntrimProvider } from './models/providers/entrim.provider';
 import { MeliousProvider } from './models/providers/melious.provider';
 import { MistralProvider } from './models/providers/mistral.provider';
 import { OpenAiProvider } from './models/providers/openai.provider';
@@ -102,6 +103,8 @@ export interface ArtemisOptions {
   typesafeFetch?: typeof globalThis.fetch;
   /** Outbound HTTP to Anthropic (tests). */
   anthropicFetch?: typeof globalThis.fetch;
+  /** Outbound HTTP to Entrim AI (tests). */
+  entrimFetch?: typeof globalThis.fetch;
   /** Outbound HTTP to Dormice (tests). */
   dormiceFetch?: typeof globalThis.fetch;
   /** Outbound HTTP to OpenAI (tests). Defaults to the global `fetch`. */
@@ -134,6 +137,7 @@ export function createArtemis({
   typesafeFetch,
   openaiFetch,
   anthropicFetch,
+  entrimFetch,
   dormiceFetch,
   webFetch,
   background = false,
@@ -167,6 +171,7 @@ export function createArtemis({
       new MistralProvider(mistralFetch),
       new OpenAiProvider(openaiFetch),
       new AnthropicProvider(anthropicFetch),
+      new EntrimProvider(entrimFetch),
     ],
     settings: settingsService,
     selections,

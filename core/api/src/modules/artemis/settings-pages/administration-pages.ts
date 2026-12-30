@@ -64,6 +64,7 @@ const SERVICE_NAMES: Record<Service, string> = {
   anthropic: 'Anthropic',
   dormice: 'Dormice',
   typesafe: 'TypeSafe AI',
+  entrim: 'Entrim AI',
 };
 
 /** The monthly limits offered, in euro cents. */

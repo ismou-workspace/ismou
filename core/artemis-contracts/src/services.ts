@@ -11,6 +11,7 @@ export const SERVICES = [
   'anthropic',
   'dormice',
   'typesafe',
+  'entrim',
 ] as const;
 
 export const ServiceSchema = z.enum(SERVICES);
@@ -33,6 +34,7 @@ export const SERVICE_KEY_LIMITS: Record<Service, number> = {
   anthropic: 1,
   dormice: 1,
   typesafe: 1,
+  entrim: 1,
 };
 
 /** The services an administrator hosts: they are reached at an address set with their key. */
@@ -79,6 +81,7 @@ export const MODEL_PROVIDERS = [
   'mistral',
   'openai',
   'anthropic',
+  'entrim',
 ] as const satisfies readonly Service[];
 
 export type ModelProviderId = (typeof MODEL_PROVIDERS)[number];
