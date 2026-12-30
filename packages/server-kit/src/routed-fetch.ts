@@ -26,19 +26,27 @@ export function createRoutedFetch({
     const request = new Request(input, init);
     const { origin } = new URL(request.url);
     const route = routes().find(({ publicUrl }) => new URL(publicUrl).origin === origin);
-    if (!route) return fetch(request);
-    const target = new URL(request.url);
-    const internal = new URL(route.internalOrigin);
-    target.protocol = internal.protocol;
-    target.host = internal.host;
-    return fetch(target, {
-      method: request.method,
-      headers: request.headers,
-      body: request.body,
-      redirect: request.redirect,
-      signal: request.signal,
-      // A streamed body (an upload passing through) needs it in Node.
-      ...(request.body ? { duplex: 'half' } : {}),
-    } as RequestInit);
+    let sent: Promise<Response>;
+    if (!route) {
+      sent = fetch(request);
+    } else {
+      const target = new URL(request.url);
+      const internal = new URL(route.internalOrigin);
+      target.protocol = internal.protocol;
+      target.host = internal.host;
+      sent = fetch(target, {
+        method: request.method,
+        headers: request.headers,
+        body: request.body,
+        redirect: request.redirect,
+        signal: request.signal,
+        // A streamed body (an upload passing through) needs it in Node.
+        ...(request.body ? { duplex: 'half' } : {}),
+      } as RequestInit);
+    }
+    // A signal followed through `new Request` is held weakly: keep every link of the chain
+    // reachable until the answer settles, or a garbage collection during the flight cuts it
+    // and the caller's abort never cancels the fetch.
+    return sent.finally(() => [input, init, request]);
   };
 }

@@ -34,7 +34,10 @@ beforeEach(async () => {
     fetch: (input, init) => {
       const request = new Request(input, init);
       const settings = new URL(request.url).pathname.startsWith('/api/platform/settings/');
-      return settings && instead ? instead(request) : fetch(request);
+      const sent = settings && instead ? instead(request) : fetch(request);
+      // A signal followed through `new Request` is held weakly: keep the chain reachable until
+      // the answer settles, or a garbage collection during the flight cuts the abort.
+      return sent.finally(() => [input, init, request]);
     },
   });
   admin = createTestBrowser();

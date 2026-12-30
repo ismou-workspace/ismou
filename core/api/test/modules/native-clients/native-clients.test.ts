@@ -65,7 +65,9 @@ beforeEach(async () => {
         const token = new URLSearchParams(await request.clone().text()).get('logout_token');
         if (token) logoutTokens.push(token);
       }
-      return fetch(request);
+      // A signal followed through `new Request` is held weakly: keep the chain reachable until
+      // the answer settles, or a garbage collection during the flight cuts the abort.
+      return fetch(request).finally(() => [input, init, request]);
     },
   });
   admin = createTestBrowser();

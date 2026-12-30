@@ -28,7 +28,9 @@ beforeEach(async () => {
       if (request.url.includes('/api/platform/entities/')) {
         calls.push({ url: request.url, signal: request.signal });
       }
-      return fetch(request);
+      // A signal followed through `new Request` is held weakly: keep the chain reachable until
+      // the answer settles, or a garbage collection during the flight cuts the abort.
+      return fetch(request).finally(() => [input, init, request]);
     },
   });
   ada = createTestBrowser();
