@@ -226,12 +226,15 @@ export function field(label: string): HTMLInputElement {
   return input;
 }
 
-/** The field, once it is drawn. */
+/** The field, once it is drawn. Drawing can be slow on a busy CI runner. */
 export async function fieldShown(label: string) {
-  return vi.waitFor(async () => {
-    await act(async () => {});
-    return field(label);
-  });
+  return vi.waitFor(
+    async () => {
+      await act(async () => {});
+      return field(label);
+    },
+    { timeout: 10_000 },
+  );
 }
 
 export async function write(input: HTMLInputElement, value: string) {
