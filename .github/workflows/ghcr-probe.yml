@@ -1,0 +1,40 @@
+name: GHCR access probe (temporary)
+
+# Temporary migration probe: verify that this repository's GITHUB_TOKEN can push
+# to the EXISTING ghcr.io/ismou-workspace/* container packages (created by the old
+# per-app repositories). Deleted after the migration cutover.
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push a unique probe tag to the existing notes package
+        run: |
+          mkdir -p /tmp/probe && cd /tmp/probe
+          printf 'FROM scratch\nLABEL probe="ismou-monorepo-migration"\n' > Dockerfile
+          docker build -t ghcr.io/ismou-workspace/notes:migration-access-probe .
+          docker push ghcr.io/ismou-workspace/notes:migration-access-probe
+
+      - name: Remove the probe manifest (unique digest, shared with nothing)
+        if: always()
+        run: |
+          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' ghcr.io/ismou-workspace/notes:migration-access-probe 2>/dev/null | cut -d@ -f2)
+          if [ -n "$DIGEST" ]; then
+            TOKEN=$(curl -s -u "${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}" "https://ghcr.io/token?scope=repository:ismou-workspace/notes:pull,push" | jq -r .token)
+            curl -s -X DELETE -H "Authorization: Bearer $TOKEN" "https://ghcr.io/v2/ismou-workspace/notes/manifests/$DIGEST"
+            echo "probe cleanup attempted for $DIGEST"
+          else
+            echo "no probe image present, nothing to clean"
+          fi

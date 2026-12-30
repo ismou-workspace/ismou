@@ -65,6 +65,7 @@ jobs:
           cat release-plan.json
 
       - name: Publish npm packages (topological order, trusted publishing)
+        id: npm
         if: steps.plan.outputs.count != '0'
         run: node tools/release/publish.mjs npm
         env:
@@ -73,6 +74,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN || '' }}
 
       - name: Publish app and core bundles (GitHub releases + pointers)
+        id: bundles
         if: steps.plan.outputs.count != '0'
         run: node tools/release/publish.mjs bundles
         env:
@@ -87,19 +89,28 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish container images (versioned, then latest after health)
+        id: images
         if: steps.plan.outputs.count != '0'
         run: node tools/release/publish.mjs images
 
       - name: Commit generated pointer updates and push release tags (direct-push mode)
-        if: steps.plan.outputs.count != '0'
+        # always(): a container-image failure must not hold the published pointers
+        # and release tags hostage — they record immutable outputs that already
+        # exist (npm versions, GitHub releases). Pointers move only when the
+        # bundles phase actually succeeded; tags record whatever was published.
+        if: always() && steps.plan.outputs.count != '' && steps.plan.outputs.count != '0'
         run: |
           git config user.name "ismou-release[bot]"
           git config user.email "ismou-release[bot]@users.noreply.github.com"
-          git add apps/*/ismou-app.json core/ismou-release.json
-          if git diff --cached --quiet; then
-            echo "No pointer changes to commit"
+          if [ "${{ steps.bundles.outcome }}" = "success" ]; then
+            git add apps/*/ismou-app.json core/ismou-release.json
+            if git diff --cached --quiet; then
+              echo "No pointer changes to commit"
+            else
+              git commit -m "release: update generated published pointers"
+            fi
           else
-            git commit -m "release: update generated published pointers"
+            echo "Bundles phase outcome: ${{ steps.bundles.outcome }}; pointers left untouched"
           fi
           # A non-fast-forward rejection restarts from the newest main (bounded
           # retries); on exhaustion the previous pointers stay intact (plan 6.3).

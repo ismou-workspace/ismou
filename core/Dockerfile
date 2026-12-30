@@ -36,9 +36,9 @@ ENV NODE_ENV=production \
     MIGRATIONS_FOLDER=/app/drizzle
 WORKDIR /app
 COPY --from=build /prod/node_modules ./node_modules
-COPY --from=build /repo/api/dist ./dist
-COPY --from=build /repo/api/drizzle ./drizzle
-COPY --from=build /repo/web/dist ./web
+COPY --from=build /repo/core/api/dist ./dist
+COPY --from=build /repo/core/api/drizzle ./drizzle
+COPY --from=build /repo/core/web/dist ./web
 COPY --from=build /prod/version.json ./version.json
 # Backups may go to a volume of their own (`BACKUP_FOLDER`).
 RUN mkdir /data /backups && chown node:node /data /backups

@@ -240,9 +240,15 @@ function publishNpm(pending) {
     const pkgDir = dirname(join(ROOT, filePath));
     console.log(`  publishing ${artifact.name}@${version} from ${pkgDir}`);
     if (dryRun) {
+      console.log(`  [dry-run] pnpm --filter ${artifact.name}... run --if-present build`);
       console.log(`  [dry-run] pnpm --dir ${pkgDir} publish --provenance --access public`);
       continue;
     }
+    // The runner is a fresh checkout: dist/ exists only when the package builds
+    // it. Build the package and its workspace dependencies right before packing
+    // (pending packages are already ordered topologically). Packages without a
+    // build script (static files, e.g. tsconfig) publish as-is.
+    run('pnpm', ['--filter', `${artifact.name}...`, 'run', '--if-present', 'build']);
     // pnpm publish packs and publishes; --provenance attests the build (trusted
     // publishing exchanges the workflow's OIDC token, no npm token needed).
     run('pnpm', [

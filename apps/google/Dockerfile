@@ -28,8 +28,8 @@ ENV NODE_ENV=production \
     MIGRATIONS_FOLDER=/app/drizzle
 WORKDIR /app
 COPY --from=build /prod/node_modules ./node_modules
-COPY --from=build /repo/api/dist ./dist
-COPY --from=build /repo/api/drizzle ./drizzle
+COPY --from=build /repo/apps/google/api/dist ./dist
+COPY --from=build /repo/apps/google/api/drizzle ./drizzle
 RUN mkdir /data && chown node:node /data
 USER node
 VOLUME /data

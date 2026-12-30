@@ -1,6 +1,6 @@
 {
   "name": "@ismou-workspace/artemis-contracts",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "The contracts of Artemis, the assistant of Ismou's core: its API's DTOs, its answer stream (the AI SDK's UI messages), its visual blocks; and its client (./client), shared by the core's web client and the mobile app.",
   "license": "MIT",
   "type": "module",
