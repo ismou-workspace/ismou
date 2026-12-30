@@ -12,6 +12,21 @@ export const passManifest: AppManifestDeclaration = {
   tint: 'lilac',
   goKey: 'p',
   settings: { scopes: ['account'], place: 'apps' },
+  // The browser extension is Pass's own companion on devices: the core enrolls it from this
+  // declaration and updates it with the app.
+  nativeClients: [
+    {
+      id: 'ismou-pass-browser',
+      name: 'Ismou Pass',
+      description:
+        'Pass, Ismou\'s password manager, in Chrome and Firefox: fills in your passwords, codes and passkeys, signed in with your Ismou account.',
+      permissions: ['account:read'],
+      redirectUris: [
+        'https://bkkhmjadciohmapinhnpochajdginfim.chromiumapp.org/oauth',
+        'https://37a100d55660164522fedf379bac51a1c1d2b642.extensions.allizom.org/oauth',
+      ],
+    },
+  ],
   // No `search`: the server never searches what it cannot read.
   commands: [
     { id: 'new-login', icon: 'plus', path: '/?new=login' },

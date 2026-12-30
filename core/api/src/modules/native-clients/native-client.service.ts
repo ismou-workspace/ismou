@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import type { NativeClientDeclaration } from '@ismou-workspace/contracts';
 import type { EnrolledNativeClient, NativeClientManifest } from '@ismou-workspace/core-contracts';
 import type { Logger } from '@ismou-workspace/server-kit';
 import { HTTPException } from 'hono/http-exception';
@@ -14,7 +15,7 @@ export const ANDROID_CLIENT_ID = 'ismou-mobile';
 export interface NativeClientServiceOptions {
   clients: NativeClientRepository;
   /** Apps and native clients share one namespace of client ids. */
-  apps: Pick<AppRepository, 'find'>;
+  apps: Pick<AppRepository, 'find' | 'list'>;
   /** Drops every grant and token issued to a client (its client id): its devices sign in again. */
   revokeClient: (clientId: string) => void;
   consents: Pick<AppConsentRepository, 'deleteByApp'>;
@@ -38,9 +39,9 @@ const activityDetails = (manifest: NativeClientManifest) => ({
 
 /**
  * The registry of native clients (see "Native clients" in docs/architecture/authentication.md):
- * enrollment of a manifest an administrator pasted, and revocation. A native client has no
- * address the core could read a manifest from or push events to: what the administrator pasted
- * is in force until it is enrolled again.
+ * enrollment of a manifest an administrator pasted, of the clients apps declare in their
+ * manifests, and revocation. A native client has no address the core could read a manifest from
+ * or push events to: what the administrator pasted is in force until it is enrolled again.
  */
 export function createNativeClientService({
   clients,
@@ -53,9 +54,30 @@ export function createNativeClientService({
   logger,
 }: NativeClientServiceOptions) {
   const builtInIds = new Set(builtIns.map(({ id }) => id));
-  const withBuiltIn = (client: EnrolledNativeClient): EnrolledNativeClient => ({
+
+  /** The app whose manifest declares a client, when an app provides it. */
+  function providedByOf(clientId: string): string | null {
+    for (const { app, manifest } of apps.list()) {
+      if (manifest.nativeClients?.some((declaration) => declaration.id === clientId)) {
+        return app.id;
+      }
+    }
+    return null;
+  }
+
+  /** The ids of the native clients enrolled apps declare in their manifests. */
+  function appDeclaredIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const { manifest } of apps.list()) {
+      for (const declaration of manifest.nativeClients ?? []) ids.add(declaration.id);
+    }
+    return ids;
+  }
+
+  const withSource = (client: EnrolledNativeClient): EnrolledNativeClient => ({
     ...client,
     builtIn: builtInIds.has(client.id),
+    providedBy: providedByOf(client.id),
     devices: countDevices(client.id),
   });
 
@@ -73,7 +95,7 @@ export function createNativeClientService({
       appId: client.id,
       details: activityDetails(manifest),
     });
-    return withBuiltIn(client);
+    return withSource(client);
   }
 
   /** Enrolls the built-in native clients missing, or whose manifest this core changed. */
@@ -96,12 +118,12 @@ export function createNativeClientService({
 
   return {
     list(): EnrolledNativeClient[] {
-      return clients.list().map(({ client }) => withBuiltIn(client));
+      return clients.list().map(({ client }) => withSource(client));
     },
 
     find(clientId: string): RegisteredNativeClient | undefined {
       const registered = clients.find(clientId);
-      return registered && { ...registered, client: withBuiltIn(registered.client) };
+      return registered && { ...registered, client: withSource(registered.client) };
     },
 
     /**
@@ -118,7 +140,62 @@ export function createNativeClientService({
       if (builtInIds.has(manifest.id)) {
         throw new HTTPException(409, { message: `Ismou enrolls ${manifest.id} itself.` });
       }
+      if (appDeclaredIds().has(manifest.id)) {
+        throw new HTTPException(409, {
+          message: `The app that provides ${manifest.id} enrolls it itself.`,
+        });
+      }
       return store(manifest, enrolledBy);
+    },
+
+    /**
+     * Syncs the native clients an app declares in its manifest: enrolled when missing, enrolled
+     * again when the declaration changed, left removed when an administrator removed them.
+     * Called by the app service each time the app's manifest enters force.
+     */
+    syncFromApp(appId: string, declarations: readonly NativeClientDeclaration[]) {
+      for (const declaration of declarations) {
+        const manifest: NativeClientManifest = {
+          kind: 'native',
+          ...declaration,
+          apps: [appId],
+        };
+        const stored = clients.findAny(manifest.id);
+        // One an administrator removed stays so.
+        if (stored?.client.removedAt || isDeepStrictEqual(stored?.manifest, manifest)) continue;
+        if (apps.find(manifest.id)) {
+          logger?.warn(
+            { client: manifest.id, app: appId },
+            'An app is enrolled with the id of a declared native client',
+          );
+          continue;
+        }
+        if (builtInIds.has(manifest.id)) {
+          logger?.warn(
+            { client: manifest.id, app: appId },
+            'A built-in client id is declared by an app',
+          );
+          continue;
+        }
+        store(manifest, null);
+      }
+    },
+
+    /** Revokes every native client an app declared, when the app itself is revoked. */
+    revokeFromApp(appId: string, revokedBy: string | null) {
+      for (const { client, manifest } of clients.list()) {
+        if (!manifest.apps?.includes(appId)) continue;
+        if (client.removedAt) continue;
+        clients.markRemoved(client.id);
+        revokeClient(client.id);
+        consents.deleteByApp(client.id);
+        recordActivity({
+          action: 'app:revoked',
+          accountId: revokedBy,
+          appId: client.id,
+          details: activityDetails(manifest),
+        });
+      }
     },
 
     /**

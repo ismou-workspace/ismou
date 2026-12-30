@@ -69,6 +69,8 @@ export {
   type ManifestSettings,
   ManifestSettingsSchema,
   manifestProblems,
+  type NativeClientDeclaration,
+  NativeClientDeclarationSchema,
   normalizeAppUrl,
   OpenableSchemeSchema,
   type ProvidedType,
@@ -394,11 +396,13 @@ export {
   VersionSchema,
 } from './marketplace.ts';
 export {
+  isBrowserExtensionOriginOf,
   NATIVE_SESSION,
   type NativeSession,
   type NativeSessionRequest,
   NativeSessionRequestSchema,
   NativeSessionSchema,
+  NativeRedirectUriSchema,
   OFFLINE_ACCESS_SCOPE,
 } from './native-clients.ts';
 export {

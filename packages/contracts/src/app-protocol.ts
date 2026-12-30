@@ -8,8 +8,10 @@ import {
   REQUIRED_OPERATIONS,
 } from './entity-types.ts';
 import { IconNameSchema, TintSchema } from './looks.ts';
+import { NativeRedirectUriSchema } from './native-clients.ts';
 import {
   DeclarablePermissionSchema,
+  DelegablePermissionSchema,
   isCoveredBy,
   isTypePermission,
   parseTypePermission,
@@ -246,6 +248,24 @@ export const OpenableSchemeSchema = z
     message: 'No app opens this scheme.',
   });
 
+/**
+ * A native client an app declares in its manifest (`nativeClients`): its own companion on
+ * devices, enrolled and updated by the core with the app. The `kind` (`native`) and the `apps`
+ * back-reference (the declaring app) are implied; the core fills them in.
+ */
+export const NativeClientDeclarationSchema = z.strictObject({
+  /** Its OAuth `client_id`: one id for apps and native clients alike. */
+  id: AppIdSchema,
+  name: z.string().trim().min(1).max(60),
+  description: z.string().trim().max(280).optional(),
+  /** The most it may ever ask an account for. */
+  permissions: z.array(DelegablePermissionSchema).min(1),
+  /** Where the authorization server sends the browser back to the device. */
+  redirectUris: z.array(NativeRedirectUriSchema).min(1).max(8),
+});
+
+export type NativeClientDeclaration = z.infer<typeof NativeClientDeclarationSchema>;
+
 /** What an app declares about itself in code; the platform completes it into its `AppManifest`. */
 export const AppManifestDeclarationSchema = z.object({
   id: AppIdSchema,
@@ -294,6 +314,11 @@ export const AppManifestDeclarationSchema = z.object({
   opens: z.record(OpenableSchemeSchema, AppAddressSchema).optional(),
   /** The commands' words. English at least, once there are commands. */
   messages: z.partialRecord(z.enum(LOCALES), ManifestMessagesSchema).optional(),
+  /**
+   * The native clients the app provides on devices (a browser extension, a mobile companion):
+   * enrolled and updated by the core with the app, revoked with it.
+   */
+  nativeClients: z.array(NativeClientDeclarationSchema).max(8).optional(),
 });
 
 export type AppManifestDeclaration = z.infer<typeof AppManifestDeclarationSchema>;

@@ -412,6 +412,11 @@ export function createCoreApp({
     },
     appsChanged: () => changeReports.appsChanged(),
     isNativeClient: (clientId) => nativeClientRecords.findAny(clientId) !== undefined,
+    // The native clients an app declares follow its manifest in force, and go when it is revoked.
+    syncNativeClients: (appId, manifest) => {
+      if (manifest) nativeClientService.syncFromApp(appId, manifest.nativeClients ?? []);
+      else nativeClientService.revokeFromApp(appId, null);
+    },
     consents,
     deleteAppFiles: storageService.deleteAllOf,
     refreshIcon: appIconService.refresh,

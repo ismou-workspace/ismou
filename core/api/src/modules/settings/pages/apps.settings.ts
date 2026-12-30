@@ -23,10 +23,16 @@ import { type Asking, onDay, rightsOf } from './settings-kit';
 
 export interface AppsPageOptions {
   appService: Pick<AppService, 'list' | 'reorder'>;
-  marketplaceService: Pick<MarketplaceService, 'listInstallations' | 'unreachableHosts' | 'update'>;
+  marketplaceService: Pick<
+    MarketplaceService,
+    'listInstallations' | 'unreachableHosts' | 'update' | 'busy'
+  >;
   nativeClientService: Pick<NativeClientService, 'list' | 'enroll' | 'revoke' | 'restore'>;
   coreUrl: string;
 }
+
+/** How often the page reads again while apps are updating (see `backup.settings.ts`). */
+const REFRESH_SECONDS = 5;
 
 const WORDS = {
   en: {
@@ -37,6 +43,8 @@ const WORDS = {
     needsNewerText: 'Update Ismou first.',
     updateAll: 'Update all',
     updating: 'The apps are updating, each restarts in a few seconds',
+    updatingStatus: 'Updating',
+    updatingAll: 'Updating…',
     view: 'View',
     unreachable: (hosts: string) => `${hosts} don’t reach this server.`,
     order: 'In app switcher order',
@@ -47,6 +55,7 @@ const WORDS = {
     failed: "Didn't start",
     clients: 'On phones and computers',
     builtIn: 'Included with Ismou',
+    providedBy: (app: string) => `Included with ${app}`,
     added: (date: string) => `Added ${date}`,
     devices: (count: number) => (count === 1 ? '1 device signed in' : `${count} devices signed in`),
     remove: 'Remove',
@@ -72,6 +81,8 @@ const WORDS = {
     needsNewerText: 'Mettez d’abord Ismou à jour.',
     updateAll: 'Tout mettre à jour',
     updating: 'Les apps se mettent à jour, chacune redémarre en quelques secondes',
+    updatingStatus: 'En cours',
+    updatingAll: 'Mise à jour…',
     view: 'Voir',
     unreachable: (hosts: string) => `${hosts} ne mènent pas à ce serveur.`,
     order: 'Dans l’ordre du sélecteur',
@@ -82,6 +93,7 @@ const WORDS = {
     failed: 'N’a pas démarré',
     clients: 'Sur les téléphones et les ordinateurs',
     builtIn: 'Fournie avec Ismou',
+    providedBy: (app: string) => `Fournie avec ${app}`,
     added: (date: string) => `Ajoutée le ${date}`,
     devices: (count: number) =>
       count === 1 ? '1 appareil connecté' : `${count} appareils connectés`,
@@ -109,6 +121,10 @@ export function appsPage(
   const { id: myId } = asking.current.account;
   const rights = rightsOf(asking, 'admin:apps:read', 'admin:apps:write');
 
+  /** Whether an installation is mid-deploy: downloaded, started, restarted. */
+  const isUpdating = (installation: Installation | undefined) =>
+    installation?.state === 'installing' || installation?.state === 'starting';
+
   function statusOf(
     app: EnrolledApp,
     installation: Installation | undefined,
@@ -116,6 +132,7 @@ export function appsPage(
   ): SettingsStatus | undefined {
     const words = WORDS[locale];
     if (installation?.state === 'failed') return { tone: 'danger', label: words.failed };
+    if (isUpdating(installation)) return { tone: 'info', label: words.updatingStatus };
     if (app.pendingUpdate) return { tone: 'warning', label: words.review };
     if (installation?.update) return { tone: 'info', label: words.update };
     return undefined;
@@ -147,23 +164,30 @@ export function appsPage(
 
   function unenrolledItem(installation: Installation, locale: Locale): SettingsListItem {
     const words = WORDS[locale];
+    const status =
+      installation.state === 'failed'
+        ? { tone: 'danger' as const, label: words.failed }
+        : isUpdating(installation)
+          ? { tone: 'info' as const, label: words.updatingStatus }
+          : undefined;
     return {
       id: installation.appId,
       title: installation.name,
       description: installation.version,
       media: { icon: 'squares-four' },
-      ...(installation.state === 'failed' && {
-        status: { tone: 'danger', label: words.failed },
-      }),
+      ...(status && { status }),
       to: { page: 'app', of: installation.appId },
     };
   }
 
   function clientItem(client: EnrolledNativeClient, locale: Locale): SettingsListItem {
     const words = WORDS[locale];
+    const providingApp = client.providedBy ? appService.list().find(({ id }) => id === client.providedBy) : undefined;
     const origin = client.builtIn
       ? words.builtIn
-      : words.added(onDay(new Date(client.enrolledAt), locale));
+      : providingApp
+        ? words.providedBy(providingApp.name)
+        : words.added(onDay(new Date(client.enrolledAt), locale));
     const media = { icon: 'device-mobile' };
     if (client.removedAt) {
       return {
@@ -242,6 +266,7 @@ export function appsPage(
     const updates = [...installations.values()].filter(
       ({ update }) => update?.compatibility === 'compatible',
     ).length;
+    const updating = [...installations.values()].some(isUpdating) || marketplaceService.busy();
     const unreachable = await marketplaceService.unreachableHosts();
     const notices: SettingsBlock[] = [
       ...(unreachable.length
@@ -263,7 +288,11 @@ export function appsPage(
               title: words.updates(updates),
               text: words.updatesText,
               ...(rights.writes && {
-                action: { id: 'update-all', label: words.updateAll },
+                action: {
+                  id: 'update-all',
+                  label: updating ? words.updatingAll : words.updateAll,
+                  ...(updating && { disabled: words.updatingAll }),
+                },
               }),
             },
           ]
@@ -280,6 +309,7 @@ export function appsPage(
     ];
     return {
       title: words.title,
+      ...(updating && { refreshAfter: REFRESH_SECONDS }),
       blocks: [
         ...notices,
         {

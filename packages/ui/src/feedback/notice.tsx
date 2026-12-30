@@ -3,6 +3,7 @@ import { CheckIcon, type Icon, InfoIcon, WarningIcon } from '@phosphor-icons/rea
 import type * as React from 'react';
 import { linkStyles } from '../act/link.tsx';
 import { cn } from '../lib/cn.ts';
+import { Spinner } from './spinner.tsx';
 
 const TONES: Record<StatusTone, { ground: string; icon: Icon }> = {
   neutral: { ground: 'bg-mist', icon: InfoIcon },
@@ -12,7 +13,10 @@ const TONES: Record<StatusTone, { ground: string; icon: Icon }> = {
   danger: { ground: 'bg-coral-soft', icon: WarningIcon },
 };
 
-export type NoticeAction = { label: string } & ({ href: string } | { onAct: () => void });
+export type NoticeAction = { label: string; busy?: boolean } & (
+  | { href: string }
+  | { onAct: () => void }
+);
 
 export interface NoticeProps {
   tone?: StatusTone;
@@ -72,7 +76,15 @@ export function Notice({
                 {one.label}
               </a>
             ) : (
-              <button key={one.label} type="button" onClick={one.onAct} className={actionClass}>
+              <button
+                key={one.label}
+                type="button"
+                onClick={one.onAct}
+                disabled={one.busy}
+                aria-busy={one.busy || undefined}
+                className={actionClass}
+              >
+                {one.busy && <Spinner className="size-4" />}
                 {one.label}
               </button>
             ),

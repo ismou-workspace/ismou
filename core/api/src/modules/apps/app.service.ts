@@ -39,6 +39,11 @@ export interface AppServiceOptions {
   appsChanged: () => void;
   /** Native clients share the namespace of client ids: no app takes one of their ids. */
   isNativeClient: (clientId: string) => boolean;
+  /**
+   * The native clients an app declares in its manifest (`nativeClients`): synced each time the
+   * manifest enters force, revoked when the app is revoked for good (`manifest` is `null`).
+   */
+  syncNativeClients: (appId: string, manifest: AppManifest | null) => void;
   /** The consents accounts gave apps: they never outlast the app, nor exceed its manifest. */
   consents: Pick<AppConsentRepository, 'deleteByApp' | 'deletePermissionsOutside'>;
   /** Deletes the files an app stored on the core. */
@@ -161,6 +166,7 @@ export function createAppService({
   revokeClient,
   appsChanged,
   isNativeClient,
+  syncNativeClients,
   consents,
   deleteAppFiles,
   refreshIcon,
@@ -266,6 +272,8 @@ export function createAppService({
       revokeClient(registered.app.id);
       consents.deletePermissionsOutside(registered.app.id, manifest.permissions);
     }
+    // The native clients the manifest declares are enrolled or updated with it.
+    syncNativeClients(registered.app.id, manifest);
     appsChanged();
     return updated.app;
   }
@@ -478,10 +486,13 @@ export function createAppService({
 
     /**
      * Revokes an app for good: its client, its consents and its tokens go; the app is told, and
-     * its stored files go too when `deleteFiles`.
+     * its stored files go too when `deleteFiles`. The native clients its manifest declared go
+     * with it.
      */
     revoke(appId: string, revokedBy: string | null, deleteFiles: boolean) {
       const { app } = getRegistered(appId);
+      // The native clients the app declared are revoked with it.
+      syncNativeClients(appId, null);
       purge(appId);
       if (deleteFiles) deleteAppFiles(appId);
       ended(app);

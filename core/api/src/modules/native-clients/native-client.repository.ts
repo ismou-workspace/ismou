@@ -25,6 +25,7 @@ const toRegistered = ({
     redirectUris: manifest.redirectUris,
     enrolledAt: enrolledAt.toISOString(),
     builtIn: false,
+    providedBy: null,
     removedAt: removedAt?.toISOString() ?? null,
     devices: 0,
   },

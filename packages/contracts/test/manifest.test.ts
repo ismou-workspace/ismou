@@ -69,6 +69,49 @@ describe('a manifest', () => {
     expect(problemsOf(change)).toContain(problem);
   });
 
+  it('declares the native clients it provides on devices', () => {
+    const declared = {
+      ...manifest,
+      nativeClients: [
+        {
+          id: 'notes-browser',
+          name: 'Notes for Chrome',
+          description: 'Notes in the browser.',
+          permissions: ['account:read'],
+          redirectUris: ['https://bkkhmjadciohmapinhnpochajdginfim.chromiumapp.org/oauth'],
+        },
+      ],
+    };
+    expect(AppManifestSchema.parse(declared)).toEqual(declared);
+  });
+
+  it('refuses a native client with a web redirect URI or no permission', () => {
+    expect(
+      problemsOf({
+        nativeClients: [
+          {
+            id: 'notes-browser',
+            name: 'Notes',
+            permissions: ['account:read'],
+            redirectUris: ['https://example.com/oauth'],
+          },
+        ],
+      }),
+    ).not.toEqual([]);
+    expect(
+      problemsOf({
+        nativeClients: [
+          {
+            id: 'notes-browser',
+            name: 'Notes',
+            permissions: [],
+            redirectUris: ['net.ismou.notes:/oauth'],
+          },
+        ],
+      }),
+    ).not.toEqual([]);
+  });
+
   it('refuses a scheme the browser reads itself, and a command leading off the app', () => {
     expect(problemsOf({ opens: { javascript: '/x' } })).not.toEqual([]);
     expect(problemsOf({ commands: [{ ...command, path: '//x' }], messages })).not.toEqual([]);

@@ -5,11 +5,43 @@ import { z } from 'zod';
  * core's authorization server as public clients (RFC 8252). They keep no secret, provide no
  * entity and have no address: they only consume entities, through the core's API, with an
  * account's access token, and an app's own API through native sessions. A core enrolls them
- * (its built-in Android apps, or a manifest an administrator pastes).
+ * (its built-in Android apps, an app's own declaration in its manifest, or a manifest an
+ * administrator pastes).
  */
 
 /** The OpenID scope a native client asks for to keep a refresh token past the browser session. */
 export const OFFLINE_ACCESS_SCOPE = 'offline_access';
+
+/**
+ * A redirect URI of a native client, exact. An app on a device: a private-use URI scheme, reverse
+ * domain name of something its publisher controls, then a single-slash path (RFC 8252 §7.1):
+ * `net.ismou.drive:/oauth`. A browser extension: the claimed HTTPS address its browser intercepts
+ * for it (RFC 8252 §7.2), never a page of the web: Chromium's `https://<extension id>.chromiumapp.org/…`
+ * (32 letters a to p), Firefox's `https://<SHA-1 of the add-on id>.extensions.allizom.org/…`.
+ */
+export const NativeRedirectUriSchema = z
+  .string()
+  .max(200)
+  .regex(
+    /^(?:[a-z][a-z0-9+-]*(\.[a-z0-9+-]+)+:\/(?!\/)|https:\/\/(?:[a-p]{32}\.chromiumapp\.org|[0-9a-f]{40}\.extensions\.allizom\.org)\/)[A-Za-z0-9._~/-]*$/,
+    "Expected a private-use URI scheme (reverse domain name) and a single-slash path, or a browser extension's own address",
+  );
+
+const CHROMIUM_REDIRECT = /^https:\/\/([a-p]{32})\.chromiumapp\.org\//;
+const FIREFOX_REDIRECT = /^https:\/\/[0-9a-f]{40}\.extensions\.allizom\.org\//;
+const FIREFOX_EXTENSION_ORIGIN = /^moz-extension:\/\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/**
+ * Whether a request's `Origin` is the browser extension a redirect URI is the address of: a
+ * browser extension calls the authorization server from its own origin. Chromium's names the
+ * extension (`chrome-extension://<id>`). Firefox's is a UUID drawn at each install
+ * (`moz-extension://<uuid>`), which no redirect URI can name: any of them.
+ */
+export function isBrowserExtensionOriginOf(redirectUri: string, origin: string): boolean {
+  const chromium = CHROMIUM_REDIRECT.exec(redirectUri);
+  if (chromium) return origin === `chrome-extension://${chromium[1]}`;
+  return FIREFOX_REDIRECT.test(redirectUri) && FIREFOX_EXTENSION_ORIGIN.test(origin);
+}
 
 /**
  * Native sessions: how a native client calls an app's own API (Artemis, the assistant) for an
