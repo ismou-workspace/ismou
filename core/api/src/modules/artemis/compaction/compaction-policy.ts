@@ -17,9 +17,9 @@ export const HARD_CEILING_TOKENS = CONTEXT_WINDOW_TOKENS - ANSWER_RESERVE_TOKENS
 /** The thresholds of compaction, in tokens. Tuned by evaluation (`docs/compaction.md`). */
 export const COMPACTION = {
   /** Compact when the prompt reaches this: a cost decision, far below the window. */
-  triggerTokens: 60_000,
+  triggerTokens: 100_000,
   /** The verbatim tail is kept at about this size (its newest turn always included). */
-  keepTokens: 15_000,
+  keepTokens: 25_000,
   /** A chunk smaller than this is not worth a summary. */
   minChunkTokens: 8_000,
   /** The most one summary covers: a longer span waits for the next turn to end. */
@@ -86,21 +86,24 @@ export function promptEstimate(turns: readonly Turn[], summaryTokens: number): n
 }
 
 /**
- * The turns a chunk covers, or `undefined` when no cut is possible. The newest full turn is always
- * kept, with the older turns that fit beside it in `keepTokens`: a turn that does not fit is not
- * kept, however large it is. A chunk is the longest run of the oldest turns within
- * `capChunkTokens`; a run too small to summarize extends to the first turn that makes it worth one,
- * even past the cap, since a turn left out of every run would never be compacted.
+ * The turns a chunk covers, or `undefined` when no cut is possible. At least the two newest full
+ * turns are always kept, with the older turns that fit beside them in `keepTokens`: a turn that
+ * does not fit is not kept, however large it is. A chunk is the longest run of the oldest turns
+ * within `capChunkTokens`; a run too small to summarize extends to the first turn that makes it
+ * worth one, even past the cap, since a turn left out of every run would never be compacted.
  */
 export function cutOf(turns: readonly Turn[]): Turn[] | undefined {
   const newest = turns.at(-1);
-  if (turns.length < 2 || !newest) return undefined;
+  // At least 3 turns are needed: 2 kept verbatim and 1 to compact.
+  if (turns.length < 3 || !newest) return undefined;
   let tail = turns.length - 1;
   let kept = newest.tokens;
   while (tail > 0 && kept + (turns[tail - 1]?.tokens ?? 0) <= COMPACTION.keepTokens) {
     tail--;
     kept += turns[tail]?.tokens ?? 0;
   }
+  // Always keep at least the two newest turns verbatim.
+  if (tail > turns.length - 2) tail = turns.length - 2;
   if (tail === 0) return undefined;
   let size = 0;
   let count = 0;

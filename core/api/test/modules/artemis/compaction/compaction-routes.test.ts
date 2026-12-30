@@ -64,7 +64,7 @@ describe('the compacted spans of a conversation, for developer mode', () => {
       compactedTurns: 0,
       summariesShown: 0,
       compactable: false,
-      triggerTokens: 60_000,
+      triggerTokens: 100_000,
       windowTokens: 1_000_000,
     });
     expect(body.budget.tokens).toBe(

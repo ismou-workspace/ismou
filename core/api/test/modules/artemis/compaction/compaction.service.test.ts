@@ -81,16 +81,21 @@ describe('scheduling a chunk', () => {
     expect(summarizer.summarize).not.toHaveBeenCalled();
   });
 
-  it('compacts the turns before the tail, with the newest kept verbatim', async () => {
+  it('compacts the turns before the tail, with the two newest kept verbatim', async () => {
     const { service, chunks } = setup(linearPath(6, 40_000));
     schedule(service, 'a6');
     await service.idle();
     expect(chunks.rows).toHaveLength(1);
     const [chunk] = chunks.rows;
-    expect(chunk).toMatchObject({ endMessageId: 'a5', firstTurn: 1, lastTurn: 5, parentId: null });
+    expect(chunk).toMatchObject({ endMessageId: 'a4', firstTurn: 1, lastTurn: 4, parentId: null });
     const state = service.stateOf(CONVERSATION, 'a6');
     expect(state.active?.id).toBe(chunk?.id);
-    expect(state.path.slice(state.keptFrom).map((message) => message.id)).toEqual(['p6', 'a6']);
+    expect(state.path.slice(state.keptFrom).map((message) => message.id)).toEqual([
+      'p5',
+      'a5',
+      'p6',
+      'a6',
+    ]);
   });
 
   it('tells once a conversation is compacted, and keeps its chunk if what follows fails', async () => {
@@ -121,7 +126,7 @@ describe('scheduling a chunk', () => {
     expect(chunks.rows).toHaveLength(2);
     const [first, second] = chunks.rows;
     expect(second?.parentId).toBe(first?.id);
-    expect(second?.firstTurn).toBe(6);
+    expect(second?.firstTurn).toBe(5);
     expect(summarizer.summarize.mock.calls[1]?.[1].user).toContain('<previous_summary>');
   });
 });

@@ -15,8 +15,8 @@ const SUMMARY = JSON.stringify({
 });
 
 /**
- * Four turns, each about 18,000 tokens: past the trigger, with the newest turn kept verbatim and
- * the three before it compacted. Each turn carries a word of its own, to see what the model gets.
+ * Four turns, each about 18,000 tokens: past the trigger, with the two newest turns kept verbatim
+ * and the two before them compacted. Each turn carries a word of its own, to see what the model gets.
  */
 const WORDS = ['alpha', 'bravo', 'charlie', 'delta'];
 const textOf = (index: number) => `${WORDS[index]} ${'engines '.repeat(6_000)}`;
@@ -56,11 +56,11 @@ describe('an answer after a compacted span', () => {
     const { spans, budget } = await read();
     expect(spans[0]).toMatchObject({
       firstTurn: 1,
-      lastTurn: 3,
+      lastTurn: 2,
       small: 'The engines were compared.',
     });
-    // Three turns are covered, the newest one is kept verbatim, and its summary is shown.
-    expect(budget).toMatchObject({ compactedTurns: 3, turns: 1, summariesShown: 1 });
+    // Two turns are covered, the two newest are kept verbatim, and the summary is shown.
+    expect(budget).toMatchObject({ compactedTurns: 2, turns: 2, summariesShown: 1 });
 
     await test.send(
       administrator,
@@ -71,8 +71,9 @@ describe('an answer after a compacted span', () => {
     const sent = sentTo(test.melious.requests.at(-1));
     expect(sent).toContain('<conversation_memory>');
     expect(sent).toContain('The engines were compared.');
-    // The compacted turns leave the model's context; the newest turn stays verbatim.
-    for (const word of ['alpha ', 'bravo ', 'charlie ']) expect(sent).not.toContain(word);
+    // The compacted turns leave the model's context; the two newest turns stay verbatim.
+    for (const word of ['alpha ', 'bravo ']) expect(sent).not.toContain(word);
+    expect(sent).toContain('charlie ');
     expect(sent).toContain('delta ');
     expect(sent).toContain('echo question');
   });

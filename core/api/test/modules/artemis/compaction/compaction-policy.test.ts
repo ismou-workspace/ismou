@@ -113,10 +113,10 @@ describe('the size of messages', () => {
 
 describe('cutting around a large turn', () => {
   it('keeps out of the tail a large older turn that does not fit beside the newest', () => {
-    // An older turn of about 20k tokens, a newest one of about 1k: the older one overshoots the tail.
+    // A large older turn, then two small ones: the large one overshoots the keep budget.
     const turns = fullTurnsOf([
       ...linearPath(1, 60_000),
-      ...linearPath(1, 3_000).map((record) => ({ ...record, id: `${record.id}-new` })),
+      ...linearPath(2, 3_000).map((record) => ({ ...record, id: `${record.id}-new` })),
     ]);
     const cut = cutOf(turns);
     expect(cut?.length).toBe(1);
@@ -124,10 +124,10 @@ describe('cutting around a large turn', () => {
   });
 
   it('compacts a large turn that is no longer the newest, even when it is over the cap', () => {
-    // Two small turns (under the minimum together), a large one, then a newest one.
+    // Two small turns (under the minimum together), a large one, then two small newest ones.
     const small = linearPath(2, 1_000);
     const large = linearPath(1, 600_000).map((record) => ({ ...record, id: `${record.id}-large` }));
-    const newest = linearPath(1, 3_000).map((record) => ({ ...record, id: `${record.id}-new` }));
+    const newest = linearPath(2, 3_000).map((record) => ({ ...record, id: `${record.id}-new` }));
     const cut = cutOf(fullTurnsOf([...small, ...large, ...newest]));
     expect(cut?.length).toBe(3);
     expect(cut?.some((turn) => turn.person.id === 'p1-large')).toBe(true);
