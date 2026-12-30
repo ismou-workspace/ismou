@@ -19,7 +19,7 @@ const SUMMARY = JSON.stringify({
  * and the two before them compacted. Each turn carries a word of its own, to see what the model gets.
  */
 const WORDS = ['alpha', 'bravo', 'charlie', 'delta'];
-const textOf = (index: number) => `${WORDS[index]} ${'engines '.repeat(6_000)}`;
+const textOf = (index: number) => `${WORDS[index]} ${'engines '.repeat(10_000)}`;
 
 /** The text of a request's messages, as Melious receives it. */
 function sentTo(body: unknown): string {

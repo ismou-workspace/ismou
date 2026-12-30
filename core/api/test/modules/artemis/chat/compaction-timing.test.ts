@@ -16,7 +16,7 @@ const SUMMARY = JSON.stringify({
 });
 
 /** Big turns: three of them stay under the trigger, the fourth one passes it. */
-const big = (word: string) => `${word} ${'engines '.repeat(6_000)}`;
+const big = (word: string) => `${word} ${'engines '.repeat(10_000)}`;
 
 /** How long a compaction that was wrongly scheduled would take to be written, here. */
 const SETTLE_MS = 150;

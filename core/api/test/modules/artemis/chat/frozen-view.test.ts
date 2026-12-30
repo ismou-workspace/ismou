@@ -19,9 +19,9 @@ const SUMMARY = JSON.stringify({
   keywords: ['engines'],
 });
 
-/** Four big turns, each with a word of its own: past the trigger, so the first three get compacted. */
+/** Four big turns, each with a word of its own: past the trigger, so the first two get compacted. */
 const WORDS = ['alpha', 'bravo', 'charlie', 'delta'];
-const textOf = (index: number) => `${WORDS[index]} ${'engines '.repeat(6_000)}`;
+const textOf = (index: number) => `${WORDS[index]} ${'engines '.repeat(10_000)}`;
 
 /** The text of a request's messages, as Melious receives it. */
 const sentTo = (body: unknown): string =>
