@@ -178,7 +178,7 @@ function pendingArtifacts() {
 
 // --- Pointer publication (monotonic) ------------------------------------------
 
-function publishPointer(artifact, version, bundleSha256, bundleUrl) {
+function publishPointer(artifact, version, bundleSha256, bundleUrl, generatedFile = null) {
   if (!artifact.publishedPointer) throw new Error(`${artifact.id} has no published pointer`);
   const pointerPath = join(ROOT, artifact.publishedPointer);
   const existing = existsSync(pointerPath) ? readJson(artifact.publishedPointer) : null;
@@ -196,16 +196,28 @@ function publishPointer(artifact, version, bundleSha256, bundleUrl) {
     }
   }
 
-  const [sourceFile] = artifact.sourceVersion.split('#/');
-  const source = readJson(sourceFile);
-  const next = {
-    ...source,
-    version,
-    format: existing?.format ?? 1,
-    platform: existing?.platform ?? version,
-    runtime: existing?.runtime ?? 1,
-    bundle: { url: bundleUrl ?? existing?.bundle?.url ?? '', sha256: bundleSha256 },
-  };
+  let next;
+  if (generatedFile) {
+    // The core's pack script generated the release file next to the bundle:
+    // it carries the highlights, the notes and the platform/runtime the
+    // bundle was built for. Once the release is verified, it becomes the
+    // pointer.
+    next = JSON.parse(readFileSync(generatedFile, 'utf-8'));
+  } else {
+    const [sourceFile] = artifact.sourceVersion.split('#/');
+    // The core has no source manifest of its own: on the recovery path (no
+    // pack ran) its published pointer is the template, so its notes and
+    // highlights survive. Apps spread their source manifest.
+    const source = artifact.kind === 'core' && existing ? existing : readJson(sourceFile);
+    next = {
+      ...source,
+      version,
+      ...(artifact.kind === 'core' ? {} : { format: existing?.format ?? 1 }),
+      platform: existing?.platform ?? version,
+      runtime: existing?.runtime ?? 1,
+      bundle: { url: bundleUrl ?? existing?.bundle?.url ?? '', sha256: bundleSha256 },
+    };
+  }
   if (dryRun) {
     console.log(`  [dry-run] would update ${artifact.publishedPointer} to ${version}`);
     return true;
@@ -324,6 +336,8 @@ function publishBundles(pending) {
         outFolder,
         '--bundle-base',
         base,
+        '--notes',
+        `https://github.com/ismou-workspace/ismou/releases/tag/${tag}`,
       ]);
     } else {
       run('pnpm', ['--dir', join(packFolder, 'api'), 'package']);
@@ -364,9 +378,16 @@ function publishBundles(pending) {
     const verified = sha256Of(join('/tmp/ismou-verify', bundleName));
     if (verified !== sha256) throw new Error(`${artifact.id}: asset hash mismatch after upload`);
 
-    // Only now may the published pointer move.
+    // Only now may the published pointer move. For the core, the release file
+    // the pack script generated next to the bundle becomes the pointer.
     const url = `https://github.com/ismou-workspace/ismou/releases/download/${tag}/${bundleName}`;
-    publishPointer(artifact, version, sha256, url);
+    publishPointer(
+      artifact,
+      version,
+      sha256,
+      url,
+      artifact.kind === 'core' ? join(outFolder, 'ismou-release.json') : null,
+    );
     console.log(`  ${artifact.id}@${version}: released (sha256 ${sha256.slice(0, 12)}…)`);
   }
 }
