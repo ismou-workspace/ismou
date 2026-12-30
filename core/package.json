@@ -1,6 +1,6 @@
 {
   "name": "@ismou-workspace/core-repository",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "private": true,
   "description": "Hand-written desired core version (the release planner reads this file).",
   "repository": {
