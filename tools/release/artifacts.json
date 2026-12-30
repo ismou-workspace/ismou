@@ -1,0 +1,311 @@
+{
+  "$schema": "https://json.schemastore.org/ismou-artifacts.json",
+  "version": 1,
+  "artifacts": [
+    {
+      "id": "app-client",
+      "kind": "npm",
+      "name": "@ismou-workspace/app-client",
+      "sourceVersion": "packages/app-client/package.json#/version",
+      "tag": "app-client@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "app-react",
+      "kind": "npm",
+      "name": "@ismou-workspace/app-react",
+      "sourceVersion": "packages/app-react/package.json#/version",
+      "tag": "app-react@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "app-server",
+      "kind": "npm",
+      "name": "@ismou-workspace/app-server",
+      "sourceVersion": "packages/app-server/package.json#/version",
+      "tag": "app-server@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "contracts",
+      "kind": "npm",
+      "name": "@ismou-workspace/contracts",
+      "sourceVersion": "packages/contracts/package.json#/version",
+      "tag": "contracts@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "server-kit",
+      "kind": "npm",
+      "name": "@ismou-workspace/server-kit",
+      "sourceVersion": "packages/server-kit/package.json#/version",
+      "tag": "server-kit@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "test-kit",
+      "kind": "npm",
+      "name": "@ismou-workspace/test-kit",
+      "sourceVersion": "packages/test-kit/package.json#/version",
+      "tag": "test-kit@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "translations",
+      "kind": "npm",
+      "name": "@ismou-workspace/translations",
+      "sourceVersion": "packages/translations/package.json#/version",
+      "tag": "translations@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "tsconfig",
+      "kind": "npm",
+      "name": "@ismou-workspace/tsconfig",
+      "sourceVersion": "packages/tsconfig/package.json#/version",
+      "tag": "tsconfig@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "ui",
+      "kind": "npm",
+      "name": "@ismou-workspace/ui",
+      "sourceVersion": "packages/ui/package.json#/version",
+      "tag": "ui@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "web-kit",
+      "kind": "npm",
+      "name": "@ismou-workspace/web-kit",
+      "sourceVersion": "packages/web-kit/package.json#/version",
+      "tag": "web-kit@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "mascot",
+      "kind": "npm",
+      "name": "@ismou-workspace/mascot",
+      "sourceVersion": "packages/mascot/package.json#/version",
+      "tag": "mascot@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "core",
+      "kind": "core",
+      "sourceVersion": "core/package.json#/version",
+      "publishedPointer": "core/ismou-release.json",
+      "packFolder": "core",
+      "tag": "core@{version}",
+      "imageRepository": "ghcr.io/ismou-workspace/core",
+      "outputs": ["marketplace-bundle", "image"]
+    },
+    {
+      "id": "artemis-contracts",
+      "kind": "npm",
+      "name": "@ismou-workspace/artemis-contracts",
+      "sourceVersion": "core/artemis-contracts/package.json#/version",
+      "tag": "artemis-contracts@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "notes",
+      "kind": "app",
+      "sourceVersion": "apps/notes/ismou-app.source.json#/version",
+      "publishedPointer": "apps/notes/ismou-app.json",
+      "packFolder": "apps/notes",
+      "packSource": "ismou-app.source.json",
+      "tag": "notes@{version}",
+      "imageRepository": "ghcr.io/ismou-workspace/notes",
+      "icon": {
+        "source": "ui",
+        "id": "notes",
+        "target": "apps/notes/icon.svg"
+      },
+      "outputs": ["marketplace-bundle", "image"]
+    },
+    {
+      "id": "notes-contracts",
+      "kind": "npm",
+      "name": "@ismou-workspace/notes-contracts",
+      "sourceVersion": "apps/notes/contracts/package.json#/version",
+      "tag": "notes-contracts@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "calendar",
+      "kind": "app",
+      "sourceVersion": "apps/calendar/ismou-app.source.json#/version",
+      "publishedPointer": "apps/calendar/ismou-app.json",
+      "packFolder": "apps/calendar",
+      "packSource": "ismou-app.source.json",
+      "tag": "calendar@{version}",
+      "imageRepository": "ghcr.io/ismou-workspace/calendar",
+      "icon": {
+        "source": "ui",
+        "id": "calendar",
+        "target": "apps/calendar/icon.svg"
+      },
+      "outputs": ["marketplace-bundle", "image"]
+    },
+    {
+      "id": "calendar-contracts",
+      "kind": "npm",
+      "name": "@ismou-workspace/calendar-contracts",
+      "sourceVersion": "apps/calendar/contracts/package.json#/version",
+      "tag": "calendar-contracts@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "contacts",
+      "kind": "app",
+      "sourceVersion": "apps/contacts/ismou-app.source.json#/version",
+      "publishedPointer": "apps/contacts/ismou-app.json",
+      "packFolder": "apps/contacts",
+      "packSource": "ismou-app.source.json",
+      "tag": "contacts@{version}",
+      "imageRepository": "ghcr.io/ismou-workspace/contacts",
+      "icon": {
+        "source": "ui",
+        "id": "contacts",
+        "target": "apps/contacts/icon.svg"
+      },
+      "outputs": ["marketplace-bundle", "image"]
+    },
+    {
+      "id": "contacts-contracts",
+      "kind": "npm",
+      "name": "@ismou-workspace/contacts-contracts",
+      "sourceVersion": "apps/contacts/contracts/package.json#/version",
+      "tag": "contacts-contracts@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "dav",
+      "kind": "app",
+      "sourceVersion": "apps/dav/ismou-app.source.json#/version",
+      "publishedPointer": "apps/dav/ismou-app.json",
+      "packFolder": "apps/dav",
+      "packSource": "ismou-app.source.json",
+      "tag": "dav@{version}",
+      "imageRepository": "ghcr.io/ismou-workspace/dav",
+      "icon": {
+        "source": "local",
+        "target": "apps/dav/icon.svg"
+      },
+      "outputs": ["marketplace-bundle", "image"]
+    },
+    {
+      "id": "drive",
+      "kind": "app",
+      "sourceVersion": "apps/drive/ismou-app.source.json#/version",
+      "publishedPointer": "apps/drive/ismou-app.json",
+      "packFolder": "apps/drive",
+      "packSource": "ismou-app.source.json",
+      "tag": "drive@{version}",
+      "imageRepository": "ghcr.io/ismou-workspace/drive",
+      "icon": {
+        "source": "ui",
+        "id": "drive",
+        "target": "apps/drive/icon.svg"
+      },
+      "outputs": ["marketplace-bundle", "image"]
+    },
+    {
+      "id": "drive-contracts",
+      "kind": "npm",
+      "name": "@ismou-workspace/drive-contracts",
+      "sourceVersion": "apps/drive/contracts/package.json#/version",
+      "tag": "drive-contracts@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "google",
+      "kind": "app",
+      "sourceVersion": "apps/google/ismou-app.source.json#/version",
+      "publishedPointer": "apps/google/ismou-app.json",
+      "packFolder": "apps/google",
+      "packSource": "ismou-app.source.json",
+      "tag": "google@{version}",
+      "imageRepository": "ghcr.io/ismou-workspace/google",
+      "icon": {
+        "source": "ui",
+        "id": "google",
+        "target": "apps/google/icon.svg"
+      },
+      "outputs": ["marketplace-bundle", "image"]
+    },
+    {
+      "id": "mail",
+      "kind": "app",
+      "sourceVersion": "apps/mail/ismou-app.source.json#/version",
+      "publishedPointer": "apps/mail/ismou-app.json",
+      "packFolder": "apps/mail",
+      "packSource": "ismou-app.source.json",
+      "tag": "mail@{version}",
+      "imageRepository": "ghcr.io/ismou-workspace/mail",
+      "icon": {
+        "source": "ui",
+        "id": "mail",
+        "target": "apps/mail/icon.svg"
+      },
+      "outputs": ["marketplace-bundle", "image"]
+    },
+    {
+      "id": "mail-contracts",
+      "kind": "npm",
+      "name": "@ismou-workspace/mail-contracts",
+      "sourceVersion": "apps/mail/contracts/package.json#/version",
+      "tag": "mail-contracts@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "office",
+      "kind": "app",
+      "sourceVersion": "apps/office/ismou-app.source.json#/version",
+      "publishedPointer": "apps/office/ismou-app.json",
+      "packFolder": "apps/office",
+      "packSource": "ismou-app.source.json",
+      "tag": "office@{version}",
+      "imageRepository": "ghcr.io/ismou-workspace/office",
+      "icon": {
+        "source": "ui",
+        "id": "office",
+        "target": "apps/office/icon.svg"
+      },
+      "outputs": ["marketplace-bundle", "image", "templates"]
+    },
+    {
+      "id": "pass",
+      "kind": "app",
+      "sourceVersion": "apps/pass/ismou-app.source.json#/version",
+      "publishedPointer": "apps/pass/ismou-app.json",
+      "packFolder": "apps/pass",
+      "packSource": "ismou-app.source.json",
+      "tag": "pass@{version}",
+      "imageRepository": "ghcr.io/ismou-workspace/pass",
+      "icon": {
+        "source": "ui",
+        "id": "pass",
+        "target": "apps/pass/icon.svg"
+      },
+      "outputs": ["marketplace-bundle", "image"]
+    },
+    {
+      "id": "pass-contracts",
+      "kind": "npm",
+      "name": "@ismou-workspace/pass-contracts",
+      "sourceVersion": "apps/pass/contracts/package.json#/version",
+      "tag": "pass-contracts@{version}",
+      "outputs": ["npm"]
+    },
+    {
+      "id": "pass-extension",
+      "kind": "extension",
+      "name": "@ismou-workspace/pass-extension",
+      "sourceVersion": "apps/pass/extension/package.json#/version",
+      "tag": "pass-extension@{version}",
+      "outputs": ["extension"]
+    }
+  ]
+}

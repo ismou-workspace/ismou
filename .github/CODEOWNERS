@@ -1,0 +1,21 @@
+# Release tooling, workflows, and the artifact registry: the owner reviews every change.
+/tools/release/ @geod
+/tools/boundaries/ @geod
+/tools/packaging/ @geod
+/.github/workflows/ @geod
+/commitlint.config.js @geod
+
+# Version source files: desired versions are hand-written and reviewed.
+/core/package.json @geod
+/core/highlights.json @geod
+/apps/*/ismou-app.source.json @geod
+
+# Public contract packages: cross-app dependencies go through them only.
+/packages/contracts/ @geod
+/core/contracts/ @geod
+/core/artemis-contracts/ @geod
+/apps/*/contracts/ @geod
+
+# Generated published pointers: written by the pointer publisher, not by hand.
+/apps/*/ismou-app.json @geod
+/core/ismou-release.json @geod

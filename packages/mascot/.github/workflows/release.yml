@@ -1,0 +1,52 @@
+name: Release
+
+# Each push to main publishes, with npm trusted publishing (no token, GitHub's OIDC identity of
+# this workflow), the package when its version npm doesn't have yet, then tags it `mascot@<version>`.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      # What npm would serve: the manifest resolved, imported from Node the way a consumer does.
+      - run: node scripts/check-pack.mjs --import
+      - name: Publish when npm doesn't have the version yet
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if [ -n "$(npm view "$name@$version" version 2>/dev/null)" ]; then
+            echo "$name@$version is on npm already"
+            exit 0
+          fi
+          # pnpm packs (`publishConfig` applied: exports point at dist); npm publishes the tarball.
+          pnpm pack --pack-destination "$RUNNER_TEMP/package"
+          # A prerelease goes under `next`: `latest` stays where it is.
+          dist_tag=latest
+          case "$version" in *-*) dist_tag=next ;; esac
+          npm publish "$RUNNER_TEMP"/package/*.tgz --access public --tag "$dist_tag"
+          git tag "mascot@$version"
+          git push --quiet origin "refs/tags/mascot@$version"
+          echo "Published $name@$version"

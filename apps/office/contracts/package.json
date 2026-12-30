@@ -1,0 +1,26 @@
+{
+  "name": "@ismou-workspace/office-contracts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "dependencies": {
+    "@ismou-workspace/contracts": "workspace:^",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@ismou-workspace/tsconfig": "workspace:^",
+    "typescript": "catalog:"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ismou-workspace/ismou.git",
+    "directory": "apps/office/contracts"
+  }
+}

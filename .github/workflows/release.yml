@@ -1,0 +1,113 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    # Pointer-only commits never trigger a release (plan 6.1).
+    paths-ignore:
+      - "apps/*/ismou-app.json"
+      - "core/ismou-release.json"
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Exact SHA to release (recovery)"
+        required: false
+      artifact:
+        description: "Optional artifact ID to release (recovery)"
+        required: false
+
+# One release at a time: the shared release lock (plan 6.1 step 4).
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # id-token: write is required for npm trusted publishing (OIDC). contents: write
+    # lets the pointer publisher commit generated pointers back to main (direct-push
+    # mode, while main intentionally accepts the release bot's pushes). packages: write
+    # pushes images to GHCR. The publishing steps run only for artifacts the plan
+    # selects as pending; nothing publishes indiscriminately.
+    permissions:
+      contents: write
+      id-token: write
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.sha || github.sha }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate the plan
+        run: pnpm release:check
+
+      - name: Select pending artifacts
+        id: plan
+        run: |
+          node tools/release/publish.mjs plan --json > release-plan.json
+          count=$(node -e "console.log(JSON.parse(require('fs').readFileSync('release-plan.json','utf8')).length)")
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          cat release-plan.json
+
+      - name: Publish npm packages (topological order, trusted publishing)
+        if: steps.plan.outputs.count != '0'
+        run: node tools/release/publish.mjs npm
+        env:
+          # Trusted publishing exchanges this OIDC token for npm credentials;
+          # no npm token is held by the workflow or by any agent.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN || '' }}
+
+      - name: Publish app and core bundles (GitHub releases + pointers)
+        if: steps.plan.outputs.count != '0'
+        run: node tools/release/publish.mjs bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Log in to GHCR
+        if: steps.plan.outputs.count != '0'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish container images (versioned, then latest after health)
+        if: steps.plan.outputs.count != '0'
+        run: node tools/release/publish.mjs images
+
+      - name: Commit generated pointer updates (direct-push mode)
+        if: steps.plan.outputs.count != '0'
+        run: |
+          git config user.name "ismou-release[bot]"
+          git config user.email "ismou-release[bot]@users.noreply.github.com"
+          git add apps/*/ismou-app.json core/ismou-release.json
+          if git diff --cached --quiet; then
+            echo "No pointer changes to commit"
+            exit 0
+          fi
+          git commit -m "release: update generated published pointers"
+          # A non-fast-forward rejection restarts from the newest main (bounded
+          # retries); on exhaustion the previous pointers stay intact (plan 6.3).
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            git pull --rebase origin main
+          done
+          echo "Pointer push failed after retries; previous pointers intact" >&2
+          exit 1

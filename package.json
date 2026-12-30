@@ -1,0 +1,37 @@
+{
+  "name": "ismou-monorepo",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Ismou monorepo - consolidates all active web platform packages and apps",
+  "type": "module",
+  "packageManager": "pnpm@11.16.0",
+  "engines": {
+    "node": ">=26",
+    "pnpm": ">=11"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --recursive --if-present dev",
+    "build": "pnpm --recursive --if-present build",
+    "test": "pnpm --recursive --if-present test",
+    "typecheck": "pnpm --recursive --if-present typecheck",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "release:bump": "node tools/release/bump.mjs",
+    "release:plan": "node tools/release/plan.mjs",
+    "release:check": "node tools/release/plan.mjs --check",
+    "release:publish": "node tools/release/publish.mjs all",
+    "release:publish:npm": "node tools/release/publish.mjs npm",
+    "release:publish:bundles": "node tools/release/publish.mjs bundles",
+    "release:publish:images": "node tools/release/publish.mjs images",
+    "boundaries:check": "node tools/boundaries/check.mjs",
+    "packaging:check": "node tools/packaging/check.mjs",
+    "commitlint": "commitlint --edit"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "@commitlint/cli": "^19.0.0",
+    "@commitlint/config-conventional": "^19.0.0",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

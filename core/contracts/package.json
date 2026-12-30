@@ -1,0 +1,29 @@
+{
+  "name": "@ismou-workspace/core-contracts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The core's own language: its web client's API (accounts, administration, marketplace, core updates), never the apps'.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ismou-workspace/contracts": "workspace:^",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@ismou-workspace/tsconfig": "workspace:^",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ismou-workspace/ismou.git",
+    "directory": "core/contracts"
+  }
+}

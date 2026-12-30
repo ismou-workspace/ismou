@@ -1,0 +1,52 @@
+{
+  "name": "@ismou-workspace/mail-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file=.env.development --watch --import tsx src/main.ts | pino-pretty",
+    "build": "ismou-bundle-server src/main.ts dist/server.mjs --external better-sqlite3 --external sharp",
+    "package": "ismou-pack-app .. ../dist --source-file ismou-app.source.json",
+    "start": "node --enable-source-maps dist/server.mjs",
+    "db:generate": "drizzle-kit generate",
+    "typecheck": "tsc --project tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ismou-workspace/app-server": "workspace:^",
+    "@ismou-workspace/calendar-contracts": "workspace:^",
+    "@ismou-workspace/contacts-contracts": "workspace:^",
+    "@ismou-workspace/contracts": "workspace:^",
+    "@ismou-workspace/drive-contracts": "workspace:^",
+    "@ismou-workspace/mail-contracts": "workspace:^",
+    "@ismou-workspace/server-kit": "workspace:^",
+    "better-sqlite3": "catalog:",
+    "drizzle-orm": "catalog:",
+    "hono": "catalog:",
+    "imapflow": "catalog:",
+    "ipaddr.js": "catalog:",
+    "mailauth": "catalog:",
+    "mailparser": "catalog:",
+    "nodemailer": "catalog:",
+    "selfsigned": "catalog:",
+    "smtp-server": "catalog:",
+    "tldts": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@ismou-workspace/test-kit": "workspace:^",
+    "@ismou-workspace/tsconfig": "workspace:^",
+    "@ismou-workspace/ui": "workspace:^",
+    "@types/node": "catalog:",
+    "drizzle-kit": "catalog:",
+    "pino-pretty": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ismou-workspace/ismou.git",
+    "directory": "apps/mail/api"
+  }
+}

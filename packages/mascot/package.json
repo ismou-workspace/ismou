@@ -1,0 +1,53 @@
+{
+  "name": "@ismou-workspace/mascot",
+  "version": "1.0.0",
+  "description": "Artemis, Ismou's assistant: her picture, her outline, her eyes and their moves, framework-free.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/mascot.ts",
+    "./artemis.webp": "./assets/artemis.webp",
+    "./artemis.png": "./assets/artemis.png"
+  },
+  "files": [
+    "dist",
+    "assets",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/mascot.d.ts",
+        "default": "./dist/mascot.js"
+      },
+      "./artemis.webp": "./assets/artemis.webp",
+      "./artemis.png": "./assets/artemis.png"
+    }
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc --project tsconfig.build.json",
+    "typecheck": "tsc --project tsconfig.json",
+    "test": "vitest run",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "body": "node scripts/write-body.ts && biome format --write src/body.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@ismou-workspace/tsconfig": "workspace:^",
+    "@types/node": "26.6.11",
+    "sharp": "0.35.6",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  },
+  "packageManager": "pnpm@11.16.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ismou-workspace/ismou.git",
+    "directory": "packages/mascot"
+  }
+}

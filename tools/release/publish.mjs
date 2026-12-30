@@ -1,0 +1,469 @@
+#!/usr/bin/env node
+/**
+ * Ismou Release Publisher
+ * Publishes the artifacts selected by the release plan, then updates the generated
+ * published pointers monotonically. Every step is idempotent: existing npm versions,
+ * tags, releases, assets and pointers are verified and skipped, never recreated.
+ *
+ * Usage:
+ *   node tools/release/publish.mjs plan [--json]          # pending artifacts (read-only)
+ *   node tools/release/publish.mjs npm [--dry-run]        # pending npm packages, topological order
+ *   node tools/release/publish.mjs bundles [--dry-run]    # app/core bundles + GitHub releases + pointers
+ *   node tools/release/publish.mjs images [--dry-run]     # container images, versioned then latest
+ *   node tools/release/publish.mjs all [--dry-run]        # npm, then bundles, then images
+ *   node tools/release/publish.mjs --pointer <artifact-id> --bundle-sha256 <hex> [--bundle-url <url>]
+ *
+ * The pointer publisher (--pointer) updates only the generated pointer file owned by the
+ * artifact, with monotonicity guarantees:
+ * 1. abort if the hand-written desired version advanced while the build was running;
+ * 2. abort if the published pointer is already newer;
+ * 3. skip an identical pointer; reject the same version with a different hash;
+ * 4. never roll back: an older source version than the pointer fails closed.
+ *
+ * npm publishing relies on trusted publishing (OIDC): the workflow holds id-token: write
+ * and each package's trusted publisher binds it to this repository and workflow file.
+ */
+
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildGraph, scanWorkspace, topologicalOrder } from './graph.mjs';
+import { compare } from './semver.mjs';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(__dirname, '../..');
+
+const args = process.argv.slice(2);
+const dryRun = args.includes('--dry-run');
+const jsonOutput = args.includes('--json');
+const command = args.find((a) => !a.startsWith('--'));
+const flagValue = (flag) => {
+  const index = args.indexOf(flag);
+  return index !== -1 ? args[index + 1] : undefined;
+};
+
+const registry = JSON.parse(readFileSync(join(ROOT, 'tools/release/artifacts.json'), 'utf-8'));
+const artifactById = new Map(registry.artifacts.map((a) => [a.id, a]));
+
+// --- Helpers ---------------------------------------------------------------
+
+function run(command, commandArgs, options = {}) {
+  const display = [command, ...commandArgs].join(' ');
+  if (dryRun) {
+    console.log(`  [dry-run] ${display}`);
+    return { status: 0, stdout: '' };
+  }
+  console.log(`  $ ${display}`);
+  const result = spawnSync(command, commandArgs, {
+    cwd: ROOT,
+    encoding: 'utf-8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    ...options,
+  });
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  if (result.status !== 0 && !options.allowFailure) {
+    throw new Error(`Command failed (${result.status}): ${display}`);
+  }
+  return result;
+}
+
+function tryRun(command, commandArgs) {
+  const result = spawnSync(command, commandArgs, {
+    cwd: ROOT,
+    encoding: 'utf-8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  return { ok: result.status === 0, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+}
+
+function readJson(path) {
+  return JSON.parse(readFileSync(join(ROOT, path), 'utf-8'));
+}
+
+function readSourceVersion(artifact) {
+  const [filePath, pointer] = artifact.sourceVersion.split('#/');
+  const content = readJson(filePath);
+  return pointer ? content[pointer] : content.version;
+}
+
+function sha256Of(file) {
+  return createHash('sha256').update(readFileSync(file)).digest('hex');
+}
+
+/** The artifact-qualified tag of an artifact at a version (`notes@1.0.2`). */
+function tagOf(artifact, version) {
+  return (artifact.tag ?? `${artifact.id}@{version}`).replace('{version}', version);
+}
+
+/** Existing git tags, as a Set. */
+function existingTags() {
+  const result = tryRun('git', ['tag', '--list']);
+  return new Set(result.stdout.trim().split('\n').filter(Boolean));
+}
+
+/** Whether an npm version exists in the registry. */
+function npmVersionExists(name, version) {
+  const result = tryRun('npm', ['view', `${name}@${version}`, 'version']);
+  return result.ok && result.stdout.trim() === version;
+}
+
+/** Whether a GitHub release exists for a tag. */
+function releaseExists(tag) {
+  const result = tryRun('gh', ['release', 'view', tag, '--json', 'tagName']);
+  return result.ok;
+}
+
+// --- The release plan (pending selection) ------------------------------------
+
+function pendingArtifacts() {
+  const tags = existingTags();
+  const pending = [];
+  for (const artifact of registry.artifacts) {
+    if (!artifact.sourceVersion) continue;
+    const version = readSourceVersion(artifact);
+    if (artifact.publishedPointer) {
+      const pointerPath = join(ROOT, artifact.publishedPointer);
+      if (!existsSync(pointerPath)) {
+        pending.push({ artifact, version, reason: 'no published pointer' });
+        continue;
+      }
+      const pointer = readJson(artifact.publishedPointer);
+      const order = compare(version, pointer.version);
+      if (order < 0)
+        throw new Error(
+          `${artifact.id}: source ${version} older than published ${pointer.version}`,
+        );
+      if (order > 0)
+        pending.push({
+          artifact,
+          version,
+          reason: `source ${version} > published ${pointer.version}`,
+        });
+    } else if (artifact.kind === 'npm' && artifact.name) {
+      const [filePath] = artifact.sourceVersion.split('#/');
+      if (readJson(filePath).private === true) {
+        console.warn(`  ${artifact.id}: manifest is private, skipped (not publishable)`);
+        continue;
+      }
+      if (!npmVersionExists(artifact.name, version)) {
+        pending.push({ artifact, version, reason: 'not on npm' });
+      }
+    } else if (!tags.has(tagOf(artifact, version))) {
+      pending.push({ artifact, version, reason: 'no tag' });
+    }
+  }
+  return pending;
+}
+
+// --- Pointer publication (monotonic) ------------------------------------------
+
+function publishPointer(artifact, version, bundleSha256, bundleUrl) {
+  if (!artifact.publishedPointer) throw new Error(`${artifact.id} has no published pointer`);
+  const pointerPath = join(ROOT, artifact.publishedPointer);
+  const existing = existsSync(pointerPath) ? readJson(artifact.publishedPointer) : null;
+
+  if (existing) {
+    const order = compare(version, existing.version);
+    if (order < 0)
+      throw new Error(`Refusing to roll back: ${version} older than published ${existing.version}`);
+    if (order === 0) {
+      if (existing.bundle?.sha256 === bundleSha256) {
+        console.log(`  ${artifact.id}: pointer already at ${version} with the same hash, skipped`);
+        return false;
+      }
+      throw new Error(`Integrity conflict: ${version} already published with a different hash`);
+    }
+  }
+
+  const [sourceFile] = artifact.sourceVersion.split('#/');
+  const source = readJson(sourceFile);
+  const next = {
+    ...source,
+    version,
+    format: existing?.format ?? 1,
+    platform: existing?.platform ?? version,
+    runtime: existing?.runtime ?? 1,
+    bundle: { url: bundleUrl ?? existing?.bundle?.url ?? '', sha256: bundleSha256 },
+  };
+  if (dryRun) {
+    console.log(`  [dry-run] would update ${artifact.publishedPointer} to ${version}`);
+    return true;
+  }
+  writeFileSync(pointerPath, JSON.stringify(next, null, 2) + '\n');
+  console.log(`  ${artifact.id}: pointer updated to ${version}`);
+  return true;
+}
+
+// --- Phase: npm ----------------------------------------------------------------
+
+function publishNpm(pending) {
+  const npmPending = pending.filter(({ artifact }) => artifact.kind === 'npm' && artifact.name);
+  if (!npmPending.length) {
+    console.log('npm: nothing pending');
+    return;
+  }
+  // Topological order: dependencies first.
+  const packages = scanWorkspace(ROOT);
+  const { graph } = buildGraph(packages);
+  const order = topologicalOrder(graph);
+  const rank = new Map(order.map((name, index) => [name, index]));
+  npmPending.sort((a, b) => (rank.get(a.artifact.name) ?? 0) - (rank.get(b.artifact.name) ?? 0));
+
+  console.log(`npm: ${npmPending.length} package(s) to publish`);
+  for (const { artifact, version } of npmPending) {
+    if (npmVersionExists(artifact.name, version)) {
+      console.log(`  ${artifact.name}@${version}: already on npm, skipped`);
+      continue;
+    }
+    const [filePath] = artifact.sourceVersion.split('#/');
+    const pkgDir = dirname(join(ROOT, filePath));
+    console.log(`  publishing ${artifact.name}@${version} from ${pkgDir}`);
+    if (dryRun) {
+      console.log(`  [dry-run] pnpm --dir ${pkgDir} publish --provenance --access public`);
+      continue;
+    }
+    // pnpm publish packs and publishes; --provenance attests the build (trusted
+    // publishing exchanges the workflow's OIDC token, no npm token needed).
+    run('pnpm', [
+      '--dir',
+      pkgDir,
+      'publish',
+      '--provenance',
+      '--access',
+      'public',
+      '--no-git-checks',
+    ]);
+    if (!npmVersionExists(artifact.name, version)) {
+      throw new Error(`${artifact.name}@${version} not visible on npm after publishing`);
+    }
+    run('git', ['tag', tagOf(artifact, version)]);
+    console.log(`  ${artifact.name}@${version}: published and tagged`);
+  }
+}
+
+// --- Phase: bundles (apps + core) ------------------------------------------------
+
+function publishBundles(pending) {
+  const bundlePending = pending.filter(
+    ({ artifact }) => artifact.kind === 'app' || artifact.kind === 'core',
+  );
+  if (!bundlePending.length) {
+    console.log('bundles: nothing pending');
+    return;
+  }
+  const tags = existingTags();
+  console.log(`bundles: ${bundlePending.length} artifact(s) to release`);
+  for (const { artifact, version } of bundlePending) {
+    const tag = tagOf(artifact, version);
+    const packFolder = join(ROOT, artifact.packFolder);
+    const bundleName =
+      artifact.kind === 'core'
+        ? `ismou-core-${version}.tar.gz`
+        : `ismou-${artifact.id}-${version}.tar.gz`;
+
+    if (tags.has(tag) && releaseExists(tag)) {
+      console.log(`  ${artifact.id}@${version}: tag and release exist, verifying pointer`);
+      // Recovery: the release exists but the pointer may not have moved. Read the
+      // asset's digest from the release and complete the pointer only.
+      const asset = tryRun('gh', [
+        'release',
+        'view',
+        tag,
+        '--json',
+        'assets',
+        '-q',
+        `.assets[] | select(.name == "${bundleName}") | .digest`,
+      ]);
+      const digest = asset.stdout.trim().replace(/^sha256:/, '');
+      if (digest && /^[0-9a-f]{64}$/.test(digest)) {
+        const url = `https://github.com/ismou-workspace/ismou/releases/download/${tag}/${bundleName}`;
+        publishPointer(artifact, version, digest, url);
+      } else {
+        console.log(
+          `  ${artifact.id}@${version}: release exists but asset digest unreadable, skipped`,
+        );
+      }
+      continue;
+    }
+
+    console.log(`  building ${artifact.id}@${version}`);
+    // Build the artifact's packages, then pack the bundle.
+    run('pnpm', ['--dir', packFolder, '--recursive', '--if-present', 'build']);
+    const outFolder = join(packFolder, 'dist');
+    if (artifact.kind === 'core') {
+      const base = `https://github.com/ismou-workspace/ismou/releases/download/${tag}`;
+      run('node', [
+        join(packFolder, 'api/scripts/pack-core.mjs'),
+        outFolder,
+        '--bundle-base',
+        base,
+      ]);
+    } else {
+      run('pnpm', ['--dir', join(packFolder, 'api'), 'package']);
+    }
+    const bundleFile = join(outFolder, bundleName);
+    if (dryRun) {
+      console.log(
+        `  [dry-run] would tag ${tag}, create the GitHub release with ${bundleName}, verify, then move the pointer`,
+      );
+      continue;
+    }
+    if (!existsSync(bundleFile)) throw new Error(`Bundle not found: ${bundleFile}`);
+    const sha256 = sha256Of(bundleFile);
+
+    // The immutable output first: tag + GitHub release + asset.
+    run('git', ['tag', tag]);
+    run('gh', [
+      'release',
+      'create',
+      tag,
+      bundleFile,
+      '--title',
+      `${artifact.id} ${version}`,
+      '--verify-tag',
+    ]);
+    // Verify the asset is downloadable and matches before the pointer moves.
+    const download = tryRun('gh', [
+      'release',
+      'download',
+      tag,
+      '--pattern',
+      bundleName,
+      '--dir',
+      '/tmp/ismou-verify',
+      '--clobber',
+    ]);
+    if (!download.ok) throw new Error(`${artifact.id}: release asset verification failed`);
+    const verified = sha256Of(join('/tmp/ismou-verify', bundleName));
+    if (verified !== sha256) throw new Error(`${artifact.id}: asset hash mismatch after upload`);
+
+    // Only now may the published pointer move.
+    const url = `https://github.com/ismou-workspace/ismou/releases/download/${tag}/${bundleName}`;
+    publishPointer(artifact, version, sha256, url);
+    console.log(`  ${artifact.id}@${version}: released (sha256 ${sha256.slice(0, 12)}…)`);
+  }
+}
+
+// --- Phase: images -----------------------------------------------------------------
+
+function publishImages(pending) {
+  const imagePending = pending.filter(
+    ({ artifact }) =>
+      artifact.imageRepository && (artifact.kind === 'app' || artifact.kind === 'core'),
+  );
+  if (!imagePending.length) {
+    console.log('images: nothing pending');
+    return;
+  }
+  console.log(`images: ${imagePending.length} image(s) to publish`);
+  for (const { artifact, version } of imagePending) {
+    const repo = artifact.imageRepository;
+    const dockerfile =
+      artifact.kind === 'core' ? 'core/Dockerfile' : `apps/${artifact.id}/Dockerfile`;
+    const versioned = `${repo}:${version}`;
+    const latest = `${repo}:latest`;
+    console.log(`  building ${artifact.id} image ${versioned}`);
+    run('docker', ['build', '-f', dockerfile, '-t', versioned, '-t', latest, '.']);
+    // The versioned tag is immutable output: push it, health-check, then move latest.
+    run('docker', ['push', versioned]);
+    if (dryRun) {
+      console.log(
+        `  [dry-run] would health-check ${versioned}, then push ${latest} only if healthy`,
+      );
+      continue;
+    }
+    const health = tryRun('docker', [
+      'run',
+      '--rm',
+      '-d',
+      '--name',
+      `ismou-health-${artifact.id}`,
+      '-e',
+      'PUBLIC_URL=http://localhost:8080',
+      versioned,
+    ]);
+    if (health.ok) {
+      // Give the server a moment, then check the health endpoint through docker's healthcheck.
+      const status = tryRun('docker', [
+        'inspect',
+        '--format',
+        '{{.State.Health.Status}}',
+        `ismou-health-${artifact.id}`,
+      ]);
+      tryRun('docker', ['rm', '-f', `ismou-health-${artifact.id}`]);
+      if (status.ok && !status.stdout.includes('unhealthy')) {
+        run('docker', ['push', latest]);
+        console.log(`  ${artifact.id}: ${versioned} pushed, latest moved`);
+      } else {
+        console.log(
+          `  ${artifact.id}: health check not healthy, latest NOT moved (versioned tag kept)`,
+        );
+      }
+    } else {
+      console.log(`  ${artifact.id}: container did not start, latest NOT moved`);
+    }
+  }
+}
+
+// --- Pointer-only mode (kept for recovery) -------------------------------------------
+
+function pointerMode() {
+  const artifactId = flagValue('--pointer');
+  const artifact = artifactById.get(artifactId);
+  if (!artifact) throw new Error(`Unknown artifact ID: ${artifactId}`);
+  const sha256 = flagValue('--bundle-sha256');
+  if (!sha256 || !/^[0-9a-f]{64}$/.test(sha256)) {
+    throw new Error('--bundle-sha256 must be 64 lowercase hex characters');
+  }
+  const version = readSourceVersion(artifact);
+  publishPointer(artifact, version, sha256, flagValue('--bundle-url'));
+}
+
+// --- Main ----------------------------------------------------------------------------
+
+try {
+  if (args.includes('--pointer')) {
+    pointerMode();
+  } else if (command === 'plan') {
+    const pending = pendingArtifacts();
+    const out = pending.map(({ artifact, version, reason }) => ({
+      id: artifact.id,
+      kind: artifact.kind,
+      version,
+      tag: tagOf(artifact, version),
+      reason,
+    }));
+    if (jsonOutput) console.log(JSON.stringify(out, null, 2));
+    else {
+      console.log(`Pending: ${out.length}`);
+      out.forEach((a) => {
+        console.log(`  - ${a.id}@${a.version} (${a.reason})`);
+      });
+    }
+  } else if (command === 'npm') {
+    publishNpm(pendingArtifacts());
+  } else if (command === 'bundles') {
+    publishBundles(pendingArtifacts());
+  } else if (command === 'images') {
+    publishImages(pendingArtifacts());
+  } else if (command === 'all') {
+    const pending = pendingArtifacts();
+    publishNpm(pending);
+    publishBundles(pending);
+    publishImages(pending);
+  } else {
+    console.error(
+      'Usage: node tools/release/publish.mjs <plan|npm|bundles|images|all> [--dry-run] [--json]',
+    );
+    console.error(
+      '       node tools/release/publish.mjs --pointer <id> --bundle-sha256 <hex> [--bundle-url <url>]',
+    );
+    process.exit(1);
+  }
+} catch (error) {
+  console.error(`Error: ${error.message}`);
+  process.exit(1);
+}

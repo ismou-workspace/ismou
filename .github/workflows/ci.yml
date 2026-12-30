@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  commitlint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+      - name: Install commitlint
+        run: npm install --global @commitlint/cli @commitlint/config-conventional
+      - name: Lint commits
+        run: |
+          BEFORE="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [ -z "$BEFORE" ] || [ -z "${BEFORE//0/}" ] || ! git cat-file -e "$BEFORE" 2>/dev/null; then
+            # First push, or a force-push whose "before" SHA is gone: lint every commit.
+            for c in $(git rev-list HEAD); do
+              git log -1 --format=%B "$c" | commitlint --verbose
+            done
+          else
+            commitlint --from "$BEFORE" --to "${{ github.sha }}" --verbose
+          fi
+
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: "pnpm"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright browser
+        # The playground's browser tests need the chromium binary, which the
+        # runner does not ship; install it with its system dependencies.
+        run: pnpm --filter @ismou-workspace/playground exec playwright install --with-deps chromium
+      - name: Run release plan check
+        run: pnpm release:check
+      - name: Run boundaries check
+        run: pnpm boundaries:check
+      - name: Run packaging check
+        run: pnpm packaging:check
+      - name: Run lint
+        run: pnpm lint
+      - name: Run typecheck
+        run: pnpm typecheck
+      - name: Run tests
+        run: pnpm test
+      - name: Run build
+        run: pnpm build

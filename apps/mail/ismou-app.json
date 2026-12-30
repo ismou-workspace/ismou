@@ -1,0 +1,14 @@
+{
+  "id": "mail",
+  "name": "Mail",
+  "description": "Mailboxes on your own domains, and every other one connected over IMAP.",
+  "version": "1.0.2",
+  "icon": "icon.svg",
+  "format": 1,
+  "platform": "1.2.0",
+  "runtime": 1,
+  "bundle": {
+    "url": "https://github.com/ismou-workspace/mail/releases/download/v1.0.2/ismou-mail-1.0.2.tar.gz",
+    "sha256": "168f4d4f4515d3fb8f1612f011f9c88008eb88488c182cd564cbd8a6477e695f"
+  }
+}
