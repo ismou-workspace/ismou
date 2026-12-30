@@ -398,11 +398,11 @@ export {
 export {
   isBrowserExtensionOriginOf,
   NATIVE_SESSION,
+  NativeRedirectUriSchema,
   type NativeSession,
   type NativeSessionRequest,
   NativeSessionRequestSchema,
   NativeSessionSchema,
-  NativeRedirectUriSchema,
   OFFLINE_ACCESS_SCOPE,
 } from './native-clients.ts';
 export {

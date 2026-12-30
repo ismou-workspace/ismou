@@ -182,7 +182,9 @@ export function appsPage(
 
   function clientItem(client: EnrolledNativeClient, locale: Locale): SettingsListItem {
     const words = WORDS[locale];
-    const providingApp = client.providedBy ? appService.list().find(({ id }) => id === client.providedBy) : undefined;
+    const providingApp = client.providedBy
+      ? appService.list().find(({ id }) => id === client.providedBy)
+      : undefined;
     const origin = client.builtIn
       ? words.builtIn
       : providingApp

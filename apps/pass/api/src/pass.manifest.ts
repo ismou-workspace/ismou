@@ -19,7 +19,7 @@ export const passManifest: AppManifestDeclaration = {
       id: 'ismou-pass-browser',
       name: 'Ismou Pass',
       description:
-        'Pass, Ismou\'s password manager, in Chrome and Firefox: fills in your passwords, codes and passkeys, signed in with your Ismou account.',
+        "Pass, Ismou's password manager, in Chrome and Firefox: fills in your passwords, codes and passkeys, signed in with your Ismou account.",
       permissions: ['account:read'],
       redirectUris: [
         'https://bkkhmjadciohmapinhnpochajdginfim.chromiumapp.org/oauth',
