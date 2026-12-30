@@ -2,13 +2,13 @@
   "id": "calendar",
   "name": "Calendar",
   "description": "Calendars and events, birthdays of your contacts included.",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "icon": "icon.svg",
   "format": 1,
   "platform": "1.2.0",
   "runtime": 1,
   "bundle": {
-    "url": "https://github.com/ismou-workspace/calendar/releases/download/v1.0.3/ismou-calendar-1.0.3.tar.gz",
-    "sha256": "b7ead34714f1313098255a4a2001d6d9d433fa46ee17640d79d9bd3344d5cd52"
+    "url": "https://github.com/ismou-workspace/ismou/releases/download/calendar@1.0.4/ismou-calendar-1.0.4.tar.gz",
+    "sha256": "263b4ac8ca5d3c00117ba9ccd59f75400d1c8a07cd874d555001adbb100ee495"
   }
 }
