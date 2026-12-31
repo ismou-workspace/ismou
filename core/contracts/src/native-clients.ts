@@ -10,7 +10,10 @@ import { z } from 'zod';
 
 export { isBrowserExtensionOriginOf, NativeRedirectUriSchema };
 
-/** Everything a core needs to enroll a native client: an administrator pastes it into the core. */
+/**
+ * Everything a core needs to enroll a native client: the core declares its own (Ismou for
+ * Android), and an app declares its companions in its manifest (`nativeClients`).
+ */
 export const NativeClientManifestSchema = z.strictObject({
   kind: z.literal('native'),
   /** Its OAuth `client_id`: one id for apps and native clients alike. */
@@ -33,7 +36,7 @@ export const NativeClientManifestSchema = z.strictObject({
 
 export type NativeClientManifest = z.infer<typeof NativeClientManifestSchema>;
 
-/** An enrolled native client, as administrators see it. */
+/** An enrolled native client, as the core keeps it. */
 export const EnrolledNativeClientSchema = z.object({
   id: AppIdSchema,
   name: z.string(),
@@ -41,27 +44,8 @@ export const EnrolledNativeClientSchema = z.object({
   permissions: z.array(DelegablePermissionSchema),
   redirectUris: z.array(NativeRedirectUriSchema),
   enrolledAt: z.iso.datetime(),
-  /** Ismou's own apps (the Android apps), which every core enrolls: it can't be revoked. */
-  builtIn: z.boolean(),
-  /** The app whose manifest declared this client, when an app provides it. */
-  providedBy: AppIdSchema.nullable(),
-  /** Set once removed: it signs nobody in until enrolled again. */
+  /** Set once suspended or dropped: it signs nobody in until enrolled again. */
   removedAt: z.iso.datetime().nullable(),
-  /** How many devices are signed in with it. */
-  devices: z.number().int().nonnegative(),
 });
 
 export type EnrolledNativeClient = z.infer<typeof EnrolledNativeClientSchema>;
-
-export const EnrolledNativeClientListSchema = z.object({
-  clients: z.array(EnrolledNativeClientSchema),
-});
-
-export type EnrolledNativeClientList = z.infer<typeof EnrolledNativeClientListSchema>;
-
-/** `POST CORE_WEB_API_PATHS.nativeClients`: the pasted manifest. */
-export const NativeClientEnrollmentSchema = z.object({
-  manifest: NativeClientManifestSchema,
-});
-
-export type NativeClientEnrollment = z.infer<typeof NativeClientEnrollmentSchema>;

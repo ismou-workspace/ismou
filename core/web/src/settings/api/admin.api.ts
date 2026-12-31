@@ -16,7 +16,7 @@ import {
   MARKETPLACE_API_PATHS,
 } from '@ismou-workspace/core-contracts';
 import { fetchJson, fetchNoContent } from '@ismou-workspace/web-kit';
-import { runSettingsAction, type SettingsTarget } from './settings.api';
+import type { SettingsTarget } from './settings.api';
 
 /** Ismou's own administration settings. */
 export const CORE_ADMINISTRATION: SettingsTarget = {
@@ -73,10 +73,6 @@ export const reviewEnrollment = (request: EnrollmentRequest) =>
 
 export const enrollApp = (request: EnrollmentRequest) =>
   fetchJson(CORE_WEB_API_PATHS.apps, EnrolledAppSchema, { method: 'POST', body: request });
-
-/** A native client is enrolled by the settings page's action, its manifest as pasted. */
-export const enrollClient = (manifest: string) =>
-  runSettingsAction(CORE_ADMINISTRATION, 'enroll-client', undefined, { input: { manifest } });
 
 const pendingUpdate = (appId: string) => fillPath(CORE_WEB_API_PATHS.appPendingUpdate, { appId });
 

@@ -1,26 +1,16 @@
 import { CORE_SETTINGS_PATHS, fillPath, type SettingsPage } from '@ismou-workspace/contracts';
-import { CORE_SETTINGS_APP_ID, type NativeClientManifest } from '@ismou-workspace/core-contracts';
+import { CORE_SETTINGS_APP_ID } from '@ismou-workspace/core-contracts';
 import { createTestBrowser, type TestBrowser } from '@ismou-workspace/test-kit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  enrollNativeClient,
   listOf,
   pageOf,
   readPage,
   removeApp,
-  removeNativeClient,
   setPermissions,
 } from '../../../support/core-settings';
 import { SAMPLE_MANIFEST, startTestApp, type TestApp } from '../../../support/test-app';
 import { enrollApp, register, startTestCore, type TestCore } from '../../../support/test-core';
-
-const CLIENT: NativeClientManifest = {
-  kind: 'native',
-  id: 'notes-phone',
-  name: 'Notes phone',
-  permissions: ['directory:read'],
-  redirectUris: ['net.ismou.test:/oauth'],
-};
 
 let core: TestCore;
 let apps: TestApp[];
@@ -140,17 +130,5 @@ describe('the apps pages', () => {
 
     expect(actionIds(page)).toEqual(['log']);
     expect((await removeApp(core, member, 'zebra')).status).toBe(403);
-    expect((await enrollNativeClient(core, member, CLIENT)).status).toBe(403);
-  });
-
-  it('enroll and remove the clients installed on devices', async () => {
-    expect((await enrollNativeClient(core, admin, { nope: true })).status).toBe(422);
-    expect((await enrollNativeClient(core, admin, CLIENT)).status).toBe(200);
-    const clients = async () =>
-      listOf(await pageOf(core, admin, 'administration', 'apps'), 'clients');
-    expect(await clients()).toMatchObject([{ title: 'Notes phone' }]);
-
-    expect((await removeNativeClient(core, admin, CLIENT.id)).status).toBe(200);
-    expect(await clients()).toMatchObject([{ description: 'Removed. Nobody can sign in to it' }]);
   });
 });

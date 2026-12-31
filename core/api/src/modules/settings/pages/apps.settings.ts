@@ -1,7 +1,6 @@
 import type { SettingsCall, SettingsDefinition } from '@ismou-workspace/app-server';
 import type {
   Locale,
-  SettingsAction,
   SettingsBlock,
   SettingsListItem,
   SettingsPage,
@@ -10,16 +9,12 @@ import type {
 import {
   CORE_PAGE_PATHS,
   type EnrolledApp,
-  type EnrolledNativeClient,
   type Installation,
-  NativeClientEnrollmentSchema,
 } from '@ismou-workspace/core-contracts';
-import { FieldError } from '@ismou-workspace/server-kit';
 import type { AppService } from '../../apps/app.service';
 import type { MarketplaceService } from '../../marketplace/marketplace.service';
-import type { NativeClientService } from '../../native-clients/native-client.service';
 import { appMedia } from './app-words';
-import { type Asking, onDay, rightsOf } from './settings-kit';
+import { type Asking, rightsOf } from './settings-kit';
 
 export interface AppsPageOptions {
   appService: Pick<AppService, 'list' | 'reorder'>;
@@ -27,7 +22,6 @@ export interface AppsPageOptions {
     MarketplaceService,
     'listInstallations' | 'unreachableHosts' | 'update' | 'busy'
   >;
-  nativeClientService: Pick<NativeClientService, 'list' | 'enroll' | 'revoke' | 'restore'>;
   coreUrl: string;
 }
 
@@ -53,24 +47,6 @@ const WORDS = {
     review: 'To review',
     update: 'Update',
     failed: "Didn't start",
-    clients: 'On phones and computers',
-    builtIn: 'Included with Ismou',
-    providedBy: (app: string) => `Included with ${app}`,
-    added: (date: string) => `Added ${date}`,
-    devices: (count: number) => (count === 1 ? '1 device signed in' : `${count} devices signed in`),
-    remove: 'Remove',
-    removeTitle: (name: string) => `Remove ${name}?`,
-    removeText: (count: number) =>
-      count === 1 ? '1 device will be signed out.' : `${count} devices will be signed out.`,
-    removed: 'Removed. Nobody can sign in to it',
-    again: 'Enroll again',
-    allowed: (name: string) => `${name} is allowed again. People need to sign in once more`,
-    add: 'Add another app',
-    addText: 'Paste the manifest of an app installed on phones or computers.',
-    manifest: 'Manifest',
-    invalid: "This isn't a valid manifest.",
-    submit: 'Add',
-    addedToast: (name: string) => `${name} added`,
   },
   fr: {
     title: 'Apps',
@@ -91,31 +67,12 @@ const WORDS = {
     review: 'À relire',
     update: 'Mettre à jour',
     failed: 'N’a pas démarré',
-    clients: 'Sur les téléphones et les ordinateurs',
-    builtIn: 'Fournie avec Ismou',
-    providedBy: (app: string) => `Fournie avec ${app}`,
-    added: (date: string) => `Ajoutée le ${date}`,
-    devices: (count: number) =>
-      count === 1 ? '1 appareil connecté' : `${count} appareils connectés`,
-    remove: 'Retirer',
-    removeTitle: (name: string) => `Retirer ${name} ?`,
-    removeText: (count: number) =>
-      count === 1 ? '1 appareil sera déconnecté.' : `${count} appareils seront déconnectés.`,
-    removed: 'Retirée. Personne ne peut s’y connecter',
-    again: 'Accepter à nouveau',
-    allowed: (name: string) => `${name} est de nouveau acceptée. Il faudra s’y reconnecter`,
-    add: 'Ajouter une autre app',
-    addText: 'Collez le manifeste d’une app installée sur des téléphones ou des ordinateurs.',
-    manifest: 'Manifeste',
-    invalid: 'Ce n’est pas un manifeste valide.',
-    submit: 'Ajouter',
-    addedToast: (name: string) => `${name} ajoutée`,
   },
 } satisfies Record<Locale, unknown>;
 
-/** The apps in the switcher's order, and the clients people install on their devices. */
+/** The apps in the switcher's order. */
 export function appsPage(
-  { appService, marketplaceService, nativeClientService, coreUrl }: AppsPageOptions,
+  { appService, marketplaceService, coreUrl }: AppsPageOptions,
   asking: Asking,
 ) {
   const { id: myId } = asking.current.account;
@@ -177,80 +134,6 @@ export function appsPage(
       media: { icon: 'squares-four' },
       ...(status && { status }),
       to: { page: 'app', of: installation.appId },
-    };
-  }
-
-  function clientItem(client: EnrolledNativeClient, locale: Locale): SettingsListItem {
-    const words = WORDS[locale];
-    const providingApp = client.providedBy
-      ? appService.list().find(({ id }) => id === client.providedBy)
-      : undefined;
-    const origin = client.builtIn
-      ? words.builtIn
-      : providingApp
-        ? words.providedBy(providingApp.name)
-        : words.added(onDay(new Date(client.enrolledAt), locale));
-    const media = { icon: 'device-mobile' };
-    if (client.removedAt) {
-      return {
-        id: client.id,
-        title: client.name,
-        description: words.removed,
-        media,
-        ...(rights.writes && {
-          actions: [{ id: 'restore-client', label: words.again }],
-        }),
-      };
-    }
-    return {
-      id: client.id,
-      title: client.name,
-      description: `${origin} · ${words.devices(client.devices)}`,
-      media,
-      ...(rights.writes && {
-        actions: [
-          {
-            id: 'remove-client',
-            label: words.remove,
-            tone: 'danger',
-            confirm: {
-              title: words.removeTitle(client.name),
-              text: words.removeText(client.devices),
-              label: words.remove,
-            },
-          },
-        ],
-      }),
-    };
-  }
-
-  function enrollAction(locale: Locale): SettingsAction {
-    const words = WORDS[locale];
-    return {
-      id: 'enroll-client',
-      label: words.add,
-      icon: 'plus',
-      form: {
-        title: words.add,
-        text: words.addText,
-        submit: words.submit,
-        blocks: [
-          {
-            block: 'section',
-            fields: [
-              {
-                kind: 'text',
-                id: 'manifest',
-                label: words.manifest,
-                value: '',
-                format: 'code',
-                lines: 12,
-                required: true,
-              },
-            ],
-          },
-        ],
-      },
     };
   }
 
@@ -325,13 +208,6 @@ export function appsPage(
           empty: { title: words.noApp },
           ...(rights.writes && { reorder: true as const }),
         },
-        {
-          block: 'list',
-          id: 'clients',
-          title: words.clients,
-          items: nativeClientService.list().map((client) => clientItem(client, locale)),
-          ...(rights.writes && { actions: [enrollAction(locale)] }),
-        },
       ],
     };
   }
@@ -367,30 +243,6 @@ export function appsPage(
           if (update?.compatibility === 'compatible') await marketplaceService.update(appId, myId);
         }
         return { message: WORDS[locale].updating };
-      },
-      'enroll-client': ({ locale, input }) => {
-        rights.requireWrite();
-        const words = WORDS[locale];
-        let manifest: unknown;
-        try {
-          manifest = JSON.parse(String(input.manifest));
-        } catch {
-          throw new FieldError({ manifest: words.invalid });
-        }
-        const parsed = NativeClientEnrollmentSchema.safeParse({ manifest });
-        if (!parsed.success) throw new FieldError({ manifest: words.invalid });
-        const client = nativeClientService.enroll(parsed.data.manifest, myId);
-        return { message: words.addedToast(client.name) };
-      },
-      'remove-client': ({ locale, item = '' }) => {
-        rights.requireWrite();
-        nativeClientService.revoke(item, myId);
-        return { message: WORDS[locale].removed };
-      },
-      'restore-client': ({ locale, item = '' }) => {
-        rights.requireWrite();
-        const client = nativeClientService.restore(item, myId);
-        return { message: WORDS[locale].allowed(client.name) };
       },
     } satisfies SettingsDefinition['actions'],
   };

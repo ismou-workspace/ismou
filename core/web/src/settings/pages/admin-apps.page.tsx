@@ -55,7 +55,7 @@ function AddApps() {
   );
 }
 
-/** The apps in the switcher's order, and the clients people install on their devices. */
+/** The apps in the switcher's order. */
 export function AdminAppsPage() {
   return (
     <SettingsPageView

@@ -41,9 +41,10 @@ export interface AppServiceOptions {
   isNativeClient: (clientId: string) => boolean;
   /**
    * The native clients an app declares in its manifest (`nativeClients`): synced each time the
-   * manifest enters force, revoked when the app is revoked for good (`manifest` is `null`).
+   * manifest enters force, suspended when the app is removed (undoable: consents stay, as the
+   * app's own), revoked when it is revoked for good.
    */
-  syncNativeClients: (appId: string, manifest: AppManifest | null) => void;
+  syncNativeClients: (change: NativeClientSync) => void;
   /** The consents accounts gave apps: they never outlast the app, nor exceed its manifest. */
   consents: Pick<AppConsentRepository, 'deleteByApp' | 'deletePermissionsOutside'>;
   /** Deletes the files an app stored on the core. */
@@ -61,6 +62,11 @@ export interface AppServiceOptions {
 
 const isSubsetOf = <T>(subset: readonly T[], set: readonly T[]) =>
   subset.every((value) => set.includes(value));
+
+/** What happens to the native clients an app declares in its manifest (`nativeClients`). */
+export type NativeClientSync =
+  | { appId: string; manifest: AppManifest }
+  | { appId: string; manifest: null; removal: 'suspend' | 'revoke'; removedBy: string | null };
 
 /** Whether `next` provides a type or an operation `current` doesn't. */
 const providesMore = (current: AppManifest, next: AppManifest) =>
@@ -273,7 +279,7 @@ export function createAppService({
       consents.deletePermissionsOutside(registered.app.id, manifest.permissions);
     }
     // The native clients the manifest declares are enrolled or updated with it.
-    syncNativeClients(registered.app.id, manifest);
+    syncNativeClients({ appId: registered.app.id, manifest });
     appsChanged();
     return updated.app;
   }
@@ -366,6 +372,8 @@ export function createAppService({
         revokeClient(app.id);
         consents.deleteByApp(app.id);
       }
+      // The native clients the manifest declares are enrolled with it.
+      syncNativeClients({ appId: app.id, manifest });
       appsChanged();
       recordActivity({
         action: 'app:enrolled',
@@ -445,6 +453,9 @@ export function createAppService({
      */
     remove(appId: string, removedBy: string, restores: { installation: boolean }) {
       const { app } = getRegistered(appId);
+      // The native clients the app declared are suspended with it, until it is restored. Before
+      // the app is marked removed: their sessions end by telling it (back-channel logout).
+      syncNativeClients({ appId, manifest: null, removal: 'suspend', removedBy });
       apps.markRemoved(appId, restores, new Date());
       ended(app);
       recordActivity({
@@ -462,6 +473,8 @@ export function createAppService({
         throw new HTTPException(409, { message: "It can't be brought back any more." });
       }
       apps.unmarkRemoved(appId);
+      // The native clients it declared are enrolled again, as they were.
+      syncNativeClients({ appId, manifest: removed.manifest });
       appsChanged();
       recordActivity({
         action: 'app:restored',
@@ -492,7 +505,7 @@ export function createAppService({
     revoke(appId: string, revokedBy: string | null, deleteFiles: boolean) {
       const { app } = getRegistered(appId);
       // The native clients the app declared are revoked with it.
-      syncNativeClients(appId, null);
+      syncNativeClients({ appId, manifest: null, removal: 'revoke', removedBy: revokedBy });
       purge(appId);
       if (deleteFiles) deleteAppFiles(appId);
       ended(app);

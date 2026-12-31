@@ -10,7 +10,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { accounts } from '../../../src/modules/accounts/account.entity';
 import { PASSWORD_RESET_TTL_MS } from '../../../src/modules/password-resets/password-reset.service';
-import { enrollNativeClient, setPermissions } from '../../support/core-settings';
+import { setPermissions } from '../../support/core-settings';
 import { MANIFEST, refreshNative, signInNativeClient } from '../../support/native-client';
 import { register, startTestCore, TEST_PASSWORD, type TestCore } from '../../support/test-core';
 
@@ -23,7 +23,7 @@ let adminId: string;
 let graceId: string;
 
 beforeEach(async () => {
-  core = await startTestCore();
+  core = await startTestCore({ builtIns: { repositories: [], nativeClients: [MANIFEST] } });
   admin = createTestBrowser();
   grace = createTestBrowser();
   adminId = (await register(core, admin, 'ada@example.com')).account.id;
@@ -81,7 +81,6 @@ describe('password resets', () => {
   });
 
   it('end every device of the account', async () => {
-    await enrollNativeClient(core, admin, MANIFEST);
     const { tokens } = await signInNativeClient(core, grace, MANIFEST.id, {
       scope: 'openid offline_access directory:read',
     });

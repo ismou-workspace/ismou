@@ -5,12 +5,6 @@ import { BUILT_INS } from '../../../src/built-ins';
 import { type CoreDatabase, openCoreDatabase } from '../../../src/database/core-database';
 import { createNativeClientRepository } from '../../../src/modules/native-clients/native-client.repository';
 import { ANDROID_CLIENT_ID } from '../../../src/modules/native-clients/native-client.service';
-import {
-  enrollNativeClient,
-  listOf,
-  pageOf,
-  removeNativeClient,
-} from '../../support/core-settings';
 import { REDIRECT_URI, refreshNative, signInNativeClient } from '../../support/native-client';
 import {
   register,
@@ -34,11 +28,11 @@ afterEach(async () => {
   closeDatabase();
 });
 
-async function startCore(manifest: NativeClientManifest, database?: CoreDatabase) {
+async function startCore(manifests: NativeClientManifest[], database?: CoreDatabase) {
   await core?.close();
   core = await startTestCore({
     database,
-    builtIns: { repositories: [], nativeClients: [manifest] },
+    builtIns: { repositories: [], nativeClients: manifests },
   });
   return core;
 }
@@ -50,54 +44,58 @@ const storedClients = (started: TestCore) =>
     .map(({ client }) => client);
 
 describe('built-in native clients', () => {
-  it('are enrolled by every core, and can’t be enrolled by hand', async () => {
-    const started = await startCore(BUILT_IN);
+  it('are enrolled by every core', async () => {
+    const started = await startCore([BUILT_IN]);
     const admin = createTestBrowser();
     await register(started, admin, 'ada@example.com');
 
     expect(storedClients(started)).toMatchObject([
-      { id: BUILT_IN.id, permissions: BUILT_IN.permissions },
+      { id: BUILT_IN.id, permissions: BUILT_IN.permissions, removedAt: null },
     ]);
-    const page = await pageOf(started, admin, 'administration', 'apps');
-    expect(listOf(page, 'clients')).toMatchObject([
-      { id: BUILT_IN.id, description: 'Included with Ismou · 0 devices signed in' },
-    ]);
-    const enrolled = await enrollNativeClient(started, admin, {
-      ...BUILT_IN,
-      permissions: ['directory:read', 'account:read'],
-    });
-    expect(enrolled.status).toBe(409);
   });
 
-  it('stay removed once an administrator removed them, a restart included', async () => {
+  it('are dropped when a newer core removes their declaration, and return with it', async () => {
     const earlier = openCoreDatabase(TEST_DATABASE_CONFIG);
     closeDatabase = earlier.close;
-    let started = await startCore(BUILT_IN, earlier.database);
-    const admin = createTestBrowser();
-    await register(started, admin, 'ada@example.com');
+    let started = await startCore([BUILT_IN], earlier.database);
+    const ada = createTestBrowser();
+    await register(started, ada, 'ada@example.com');
+    const { tokens } = await signInNativeClient(started, ada, BUILT_IN.id, {
+      scope: 'openid offline_access directory:read',
+    });
 
-    expect((await removeNativeClient(started, admin, BUILT_IN.id)).status).toBe(200);
-    started = await startCore(BUILT_IN, earlier.database);
-
+    // A newer core without the declaration drops the client: its devices are signed out.
+    started = await startCore([], earlier.database);
     expect(storedClients(started)[0]?.removedAt).not.toBeNull();
+    const refused = await refreshNative(started, BUILT_IN.id, tokens.refresh_token);
+    expect(refused.status).toBe(401);
+    expect(await refused.json()).toMatchObject({ error: 'invalid_client' });
+
+    // A newer core declaring it again enrolls it again.
+    started = await startCore([BUILT_IN], earlier.database);
+    expect(storedClients(started)[0]?.removedAt).toBeNull();
+    const again = await signInNativeClient(started, ada, BUILT_IN.id, {
+      scope: 'openid offline_access directory:read',
+    });
+    expect(again.tokens.refresh_token).toEqual(expect.any(String));
   });
 
   it('are enrolled again when a newer core changes them, and only then', async () => {
     const earlier = openCoreDatabase(TEST_DATABASE_CONFIG);
     closeDatabase = earlier.close;
-    let started = await startCore(BUILT_IN, earlier.database);
+    let started = await startCore([BUILT_IN], earlier.database);
     const admin = createTestBrowser();
     await register(started, admin, 'ada@example.com');
     const [first] = storedClients(started);
 
-    started = await startCore(BUILT_IN, earlier.database);
+    started = await startCore([BUILT_IN], earlier.database);
     expect(storedClients(started)[0]?.enrolledAt).toBe(first?.enrolledAt);
 
     const changed: NativeClientManifest = {
       ...BUILT_IN,
       permissions: ['directory:read', 'account:read'],
     };
-    started = await startCore(changed, earlier.database);
+    started = await startCore([changed], earlier.database);
     expect(storedClients(started)).toMatchObject([
       { id: BUILT_IN.id, permissions: changed.permissions },
     ]);
@@ -119,14 +117,14 @@ describe('Ismou for Android', () => {
       apps: ['pass'],
       redirectUris: [REDIRECT_URI],
     };
-    let started = await startCore(before, earlier.database);
+    let started = await startCore([before], earlier.database);
     const ada = createTestBrowser();
     await register(started, ada, 'ada@example.com');
     const { tokens } = await signInNativeClient(started, ada, BUILT_IN.id, {
       scope: 'openid offline_access directory:read',
     });
 
-    started = await startCore({ ...before, apps: ['pass', 'contacts'] }, earlier.database);
+    started = await startCore([{ ...before, apps: ['pass', 'contacts'] }], earlier.database);
     const refused = await refreshNative(started, BUILT_IN.id, tokens.refresh_token);
     expect(await refused.json()).toMatchObject({ error: 'invalid_grant' });
   });

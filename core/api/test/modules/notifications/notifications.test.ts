@@ -12,7 +12,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { accounts } from '../../../src/modules/accounts/account.entity';
 import { createPushGateway } from '../../../src/modules/notifications/push.gateway';
 import { pushSubscriptions } from '../../../src/modules/notifications/push-subscription.entity';
-import { enrollNativeClient } from '../../support/core-settings';
 import { consumerOf, type ProviderApp, startProviderApp } from '../../support/entity-consumer';
 import type { StoredEntity } from '../../support/memory-providers';
 import { MANIFEST, signInNativeClient } from '../../support/native-client';
@@ -32,7 +31,10 @@ let pushService: ReturnType<typeof createPushService>;
 
 beforeEach(async () => {
   pushService = createPushService();
-  core = await startTestCore({ pushFetch: pushService.fetch });
+  core = await startTestCore({
+    pushFetch: pushService.fetch,
+    builtIns: { repositories: [], nativeClients: [MANIFEST] },
+  });
   ada = createTestBrowser();
   grace = createTestBrowser();
   adaId = (await register(core, ada, 'ada@example.com')).account.id;
@@ -116,8 +118,6 @@ describe('posting', () => {
   });
 
   it('shows it on the stream of the Android apps, which “Right away” keeps open', async () => {
-    const enrolled = await enrollNativeClient(core, ada, MANIFEST);
-    expect(enrolled.status).toBe(200);
     const { tokens } = await signInNativeClient(core, ada, MANIFEST.id, {
       scope: 'openid offline_access directory:read',
     });

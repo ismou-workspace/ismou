@@ -4,9 +4,9 @@ import { z } from 'zod';
  * Native clients: apps installed on a device (the Ismou mobile apps) signing accounts in with the
  * core's authorization server as public clients (RFC 8252). They keep no secret, provide no
  * entity and have no address: they only consume entities, through the core's API, with an
- * account's access token, and an app's own API through native sessions. A core enrolls them
- * (its built-in Android apps, an app's own declaration in its manifest, or a manifest an
- * administrator pastes).
+ * account's access token, and an app's own API through native sessions. A core enrolls them:
+ * its own declarations (its built-in Android apps) and the declarations apps make in their
+ * manifests (`nativeClients`), updated and dropped with what declares them.
  */
 
 /** The OpenID scope a native client asks for to keep a refresh token past the browser session. */

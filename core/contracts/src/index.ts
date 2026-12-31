@@ -117,12 +117,8 @@ export {
 } from './marketplace.ts';
 export {
   type EnrolledNativeClient,
-  type EnrolledNativeClientList,
-  EnrolledNativeClientListSchema,
   EnrolledNativeClientSchema,
   isBrowserExtensionOriginOf,
-  type NativeClientEnrollment,
-  NativeClientEnrollmentSchema,
   type NativeClientManifest,
   NativeClientManifestSchema,
   NativeRedirectUriSchema,

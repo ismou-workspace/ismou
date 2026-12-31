@@ -1,31 +1,28 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { NativeClientDeclaration } from '@ismou-workspace/contracts';
-import type { EnrolledNativeClient, NativeClientManifest } from '@ismou-workspace/core-contracts';
+import type { NativeClientManifest } from '@ismou-workspace/core-contracts';
 import type { Logger } from '@ismou-workspace/server-kit';
-import { HTTPException } from 'hono/http-exception';
 import type { RecordActivity } from '../activity/activity-log.service';
 import type { AppRepository } from '../apps/app.repository';
-import { ARTEMIS_APP_ID } from '../artemis/platform';
 import type { AppConsentRepository } from '../consents/app-consent.repository';
 import type { NativeClientRepository, RegisteredNativeClient } from './native-client.repository';
 
-/** Ismou's Android apps, one client (`built-in-native-clients.json`): the phone hears of its own. */
+/** Ismou's Android apps, one client (built-in-native-clients.ts): the phone hears of its own. */
 export const ANDROID_CLIENT_ID = 'ismou-mobile';
 
 export interface NativeClientServiceOptions {
   clients: NativeClientRepository;
   /** Apps and native clients share one namespace of client ids. */
-  apps: Pick<AppRepository, 'find' | 'list'>;
+  apps: Pick<AppRepository, 'find' | 'list' | 'findRemoved' | 'listRemovedBefore'>;
   /** Drops every grant and token issued to a client (its client id): its devices sign in again. */
   revokeClient: (clientId: string) => void;
   consents: Pick<AppConsentRepository, 'deleteByApp'>;
-  /** How many devices are signed in with a client. */
-  countDevices: (clientId: string) => number;
   /** Writes to the activity log (never throws). */
   recordActivity: RecordActivity;
   /**
-   * The native clients every core enrolls (`built-in-native-clients.json`, Ismou's own Android
-   * apps): enrolled at start, again when their manifest changes, unless removed.
+   * The native clients the core itself declares (built-in-native-clients.ts, Ismou's own Android
+   * apps): enrolled at start, enrolled again when a newer core changes them, dropped when a
+   * newer core removes them.
    */
   builtIns: readonly NativeClientManifest[];
   logger?: Logger;
@@ -39,23 +36,22 @@ const activityDetails = (manifest: NativeClientManifest) => ({
 
 /**
  * The registry of native clients (see "Native clients" in docs/architecture/authentication.md):
- * enrollment of a manifest an administrator pasted, of the clients apps declare in their
- * manifests, and revocation. A native client has no address the core could read a manifest from
- * or push events to: what the administrator pasted is in force until it is enrolled again.
+ * the clients the core declares and the ones apps declare in their manifests (`nativeClients`),
+ * enrolled, updated and dropped with what declares them. A native client has no address the
+ * core could read a manifest from or push events to.
  */
 export function createNativeClientService({
   clients,
   apps,
   revokeClient,
   consents,
-  countDevices,
   recordActivity,
   builtIns,
   logger,
 }: NativeClientServiceOptions) {
   const builtInIds = new Set(builtIns.map(({ id }) => id));
 
-  /** The app whose manifest declares a client, when an app provides it. */
+  /** The app whose manifest in force declares a client, when an app provides it. */
   function providedByOf(clientId: string): string | null {
     for (const { app, manifest } of apps.list()) {
       if (manifest.nativeClients?.some((declaration) => declaration.id === clientId)) {
@@ -65,27 +61,41 @@ export function createNativeClientService({
     return null;
   }
 
-  /** The ids of the native clients enrolled apps declare in their manifests. */
-  function appDeclaredIds(): Set<string> {
-    const ids = new Set<string>();
-    for (const { manifest } of apps.list()) {
-      for (const declaration of manifest.nativeClients ?? []) ids.add(declaration.id);
+  /**
+   * The removed (undoable) app whose manifest declares a client, when one does: an app an
+   * earlier core removed without suspending its clients, still within the undo window.
+   */
+  function removedDeclarerOf(clientId: string): string | null {
+    for (const id of apps.listRemovedBefore(new Date())) {
+      const removed = apps.findRemoved(id);
+      if (removed?.manifest.nativeClients?.some((declaration) => declaration.id === clientId)) {
+        return id;
+      }
     }
-    return ids;
+    return null;
   }
 
-  const withSource = (client: EnrolledNativeClient): EnrolledNativeClient => ({
-    ...client,
-    builtIn: builtInIds.has(client.id),
-    providedBy: providedByOf(client.id),
-    devices: countDevices(client.id),
-  });
+  /**
+   * Whether a stored manifest is a client app `appId` declared: the core writes the declaring
+   * app as the only app its declared clients call. The core's own clients are left to it.
+   */
+  const declaredByApp = (manifest: NativeClientManifest, appId: string) => {
+    const calling = manifest.apps ?? [];
+    return !builtInIds.has(manifest.id) && calling.length === 1 && calling[0] === appId;
+  };
 
-  /** Stores an enrollment; one replacing another drops the old one's grants and consents. */
+  /** The stored clients app `appId` declared, removed ones included. */
+  const declaredClientsOf = (appId: string) =>
+    clients.list().filter(({ manifest }) => declaredByApp(manifest, appId));
+
+  /**
+   * Stores an enrollment; a different manifest behind the same id is another client: the old
+   * one's grants and consents go, and its devices sign in again.
+   */
   function store(manifest: NativeClientManifest, enrolledBy: string | null) {
     const replaced = clients.findAny(manifest.id);
     const { client } = clients.enroll(manifest, enrolledBy);
-    if (replaced) {
+    if (replaced && !isDeepStrictEqual(replaced.manifest, manifest)) {
       revokeClient(client.id);
       consents.deleteByApp(client.id);
     }
@@ -95,15 +105,106 @@ export function createNativeClientService({
       appId: client.id,
       details: activityDetails(manifest),
     });
-    return withSource(client);
+    return client;
   }
 
-  /** Enrolls the built-in native clients missing, or whose manifest this core changed. */
-  function enrollBuiltIns() {
+  /** Drops a client for good: it signs nobody in, and its consents, grants and tokens go. */
+  function remove(clientId: string, manifest: NativeClientManifest, removedBy: string | null) {
+    clients.markRemoved(clientId);
+    revokeClient(clientId);
+    consents.deleteByApp(clientId);
+    recordActivity({
+      action: 'app:revoked',
+      accountId: removedBy,
+      appId: clientId,
+      details: activityDetails(manifest),
+    });
+  }
+
+  /** Suspends a client: it signs nobody in until enrolled again. Consents stay. */
+  function suspend(clientId: string, manifest: NativeClientManifest, removedBy: string | null) {
+    clients.markRemoved(clientId);
+    revokeClient(clientId);
+    recordActivity({
+      action: 'app:revoked',
+      accountId: removedBy,
+      appId: clientId,
+      details: activityDetails(manifest),
+    });
+  }
+
+  /** The clients an app declares, as its manifest in force has them. */
+  function syncFromApp(appId: string, declarations: readonly NativeClientDeclaration[]) {
+    const declared = new Set(declarations.map(({ id }) => id));
+    for (const declaration of declarations) {
+      const manifest: NativeClientManifest = { kind: 'native', ...declaration, apps: [appId] };
+      const stored = clients.findAny(manifest.id);
+      if (stored && !stored.client.removedAt && isDeepStrictEqual(stored.manifest, manifest)) {
+        continue;
+      }
+      if (apps.find(manifest.id)) {
+        logger?.warn(
+          { client: manifest.id, app: appId },
+          'An app is enrolled with the id of a declared native client',
+        );
+        continue;
+      }
+      if (builtInIds.has(manifest.id)) {
+        logger?.warn(
+          { client: manifest.id, app: appId },
+          'A built-in client id is declared by an app',
+        );
+        continue;
+      }
+      // The first app to declare an id owns it: a later declarer is refused, not a steal.
+      const declarer = providedByOf(manifest.id);
+      if (declarer && declarer !== appId) {
+        logger?.warn(
+          { client: manifest.id, app: appId, declarer },
+          'Another app declares this native client id first',
+        );
+        continue;
+      }
+      store(manifest, null);
+    }
+    // A declaration the manifest dropped takes its client with it.
+    for (const { client, manifest } of declaredClientsOf(appId)) {
+      if (client.removedAt || declared.has(client.id)) continue;
+      remove(client.id, manifest, null);
+    }
+  }
+
+  /**
+   * Suspends the clients an app declared when the app itself is removed (undoable): they sign
+   * nobody in until the app is restored. Consents stay, as the app's own do.
+   */
+  function suspendFromApp(appId: string, removedBy: string | null) {
+    for (const { client, manifest } of declaredClientsOf(appId)) {
+      if (client.removedAt) continue;
+      suspend(client.id, manifest, removedBy);
+    }
+  }
+
+  /** Revokes every native client an app declared, when the app itself is revoked for good. */
+  function revokeFromApp(appId: string, revokedBy: string | null) {
+    for (const { client, manifest } of declaredClientsOf(appId)) {
+      if (client.removedAt) continue;
+      remove(client.id, manifest, revokedBy);
+    }
+  }
+
+  /**
+   * Enrolls the clients the core and the enrolled apps declare, and drops the ones nothing
+   * declares any more: a declaration a newer core removed, an app's declaration dropped while
+   * it was away, a manifest an administrator pasted into an earlier core. A client whose
+   * declaring app is only removed (undoable) is suspended rather than dropped.
+   */
+  function syncDeclared() {
     for (const manifest of builtIns) {
       const stored = clients.findAny(manifest.id);
-      // One an administrator removed stays so.
-      if (stored?.client.removedAt || isDeepStrictEqual(stored?.manifest, manifest)) continue;
+      if (stored && !stored.client.removedAt && isDeepStrictEqual(stored.manifest, manifest)) {
+        continue;
+      }
       if (apps.find(manifest.id)) {
         logger?.warn(
           { client: manifest.id },
@@ -113,117 +214,29 @@ export function createNativeClientService({
       }
       store(manifest, null);
     }
+    for (const { app, manifest } of apps.list()) {
+      syncFromApp(app.id, manifest.nativeClients ?? []);
+    }
+    for (const { client, manifest } of clients.list()) {
+      if (client.removedAt || builtInIds.has(client.id) || providedByOf(client.id)) continue;
+      // A client whose declaring app is only removed (undoable) is suspended, not dropped:
+      // restoring the app brings it back with its consents, as removing it now does.
+      if (removedDeclarerOf(client.id)) {
+        suspend(client.id, manifest, null);
+        continue;
+      }
+      remove(client.id, manifest, null);
+    }
   }
-  enrollBuiltIns();
+  syncDeclared();
 
   return {
-    list(): EnrolledNativeClient[] {
-      return clients.list().map(({ client }) => withSource(client));
-    },
-
     find(clientId: string): RegisteredNativeClient | undefined {
-      const registered = clients.find(clientId);
-      return registered && { ...registered, client: withSource(registered.client) };
+      return clients.find(clientId);
     },
-
-    /**
-     * Enrolls a native client. Enrolling its id again replaces it: its grants and consents go,
-     * devices sign in again and accounts allow it again.
-     */
-    enroll(manifest: NativeClientManifest, enrolledBy: string): EnrolledNativeClient {
-      if (manifest.id === ARTEMIS_APP_ID) {
-        throw new HTTPException(409, { message: 'Artemis is part of the core.' });
-      }
-      if (apps.find(manifest.id)) {
-        throw new HTTPException(409, { message: `An app is enrolled as ${manifest.id}.` });
-      }
-      if (builtInIds.has(manifest.id)) {
-        throw new HTTPException(409, { message: `Ismou enrolls ${manifest.id} itself.` });
-      }
-      if (appDeclaredIds().has(manifest.id)) {
-        throw new HTTPException(409, {
-          message: `The app that provides ${manifest.id} enrolls it itself.`,
-        });
-      }
-      return store(manifest, enrolledBy);
-    },
-
-    /**
-     * Syncs the native clients an app declares in its manifest: enrolled when missing, enrolled
-     * again when the declaration changed, left removed when an administrator removed them.
-     * Called by the app service each time the app's manifest enters force.
-     */
-    syncFromApp(appId: string, declarations: readonly NativeClientDeclaration[]) {
-      for (const declaration of declarations) {
-        const manifest: NativeClientManifest = {
-          kind: 'native',
-          ...declaration,
-          apps: [appId],
-        };
-        const stored = clients.findAny(manifest.id);
-        // One an administrator removed stays so.
-        if (stored?.client.removedAt || isDeepStrictEqual(stored?.manifest, manifest)) continue;
-        if (apps.find(manifest.id)) {
-          logger?.warn(
-            { client: manifest.id, app: appId },
-            'An app is enrolled with the id of a declared native client',
-          );
-          continue;
-        }
-        if (builtInIds.has(manifest.id)) {
-          logger?.warn(
-            { client: manifest.id, app: appId },
-            'A built-in client id is declared by an app',
-          );
-          continue;
-        }
-        store(manifest, null);
-      }
-    },
-
-    /** Revokes every native client an app declared, when the app itself is revoked. */
-    revokeFromApp(appId: string, revokedBy: string | null) {
-      for (const { client, manifest } of clients.list()) {
-        if (!manifest.apps?.includes(appId)) continue;
-        if (client.removedAt) continue;
-        clients.markRemoved(client.id);
-        revokeClient(client.id);
-        consents.deleteByApp(client.id);
-        recordActivity({
-          action: 'app:revoked',
-          accountId: revokedBy,
-          appId: client.id,
-          details: activityDetails(manifest),
-        });
-      }
-    },
-
-    /**
-     * Removes a native client, built-in or not: its consents, grants and tokens go with it, and
-     * it stays listed until enrolled again.
-     */
-    revoke(clientId: string, revokedBy: string) {
-      const registered = clients.find(clientId);
-      if (!registered) throw new HTTPException(404, { message: 'Native client not found.' });
-      clients.markRemoved(clientId);
-      revokeClient(clientId);
-      consents.deleteByApp(clientId);
-      recordActivity({
-        action: 'app:revoked',
-        accountId: revokedBy,
-        appId: clientId,
-        details: activityDetails(registered.manifest),
-      });
-    },
-
-    /** Enrolls a removed client again, as it was: its devices sign in again. */
-    restore(clientId: string, restoredBy: string): EnrolledNativeClient {
-      const registered = clients.findAny(clientId);
-      if (!registered?.client.removedAt) {
-        throw new HTTPException(404, { message: 'Native client not found.' });
-      }
-      return store(registered.manifest, restoredBy);
-    },
+    syncFromApp,
+    suspendFromApp,
+    revokeFromApp,
   };
 }
 

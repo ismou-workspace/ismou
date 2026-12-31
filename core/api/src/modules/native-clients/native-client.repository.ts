@@ -24,10 +24,7 @@ const toRegistered = ({
     permissions: manifest.permissions,
     redirectUris: manifest.redirectUris,
     enrolledAt: enrolledAt.toISOString(),
-    builtIn: false,
-    providedBy: null,
     removedAt: removedAt?.toISOString() ?? null,
-    devices: 0,
   },
   manifest,
 });

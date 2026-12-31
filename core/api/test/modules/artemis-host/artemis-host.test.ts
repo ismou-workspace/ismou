@@ -14,7 +14,6 @@ import {
 } from '@ismou-workspace/core-contracts';
 import { createTestBrowser, type TestBrowser } from '@ismou-workspace/test-kit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { enrollNativeClient } from '../../support/core-settings';
 import { startProviderApp } from '../../support/entity-consumer';
 import type { MemoryProviders, StoredEntity } from '../../support/memory-providers';
 import { SAMPLE_MANIFEST, startTestApp, type TestApp } from '../../support/test-app';
@@ -43,7 +42,7 @@ let adaId: string;
 let apps: TestApp[];
 
 beforeEach(async () => {
-  core = await startTestCore();
+  core = await startTestCore({ builtIns: { repositories: [], nativeClients: [MANIFEST] } });
   admin = createTestBrowser();
   adaId = (await register(core, admin, 'ada@example.com')).account.id;
   apps = [];
@@ -146,8 +145,6 @@ describe('who calls Artemis', () => {
   });
 
   it('takes a native client allowed to use it, never to administer', async () => {
-    const enrolled = await enrollNativeClient(core, admin, MANIFEST);
-    expect(enrolled.status).toBe(200);
     const allowed = await signInNatively(admin, 'openid offline_access account:read artemis:use');
     expect((await conversations({ authorization: `Bearer ${allowed}` })).status).toBe(200);
     const developers = await fetch(

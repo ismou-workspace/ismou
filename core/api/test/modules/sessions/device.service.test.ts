@@ -2,7 +2,6 @@ import { CORE_WEB_API_PATHS, type CurrentAccountResponse } from '@ismou-workspac
 import { createTestBrowser, type TestBrowser } from '@ismou-workspace/test-kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_UNDO_MS } from '../../../src/modules/sessions/browser-session.service';
-import { enrollNativeClient } from '../../support/core-settings';
 import { type ProviderApp, startProviderApp } from '../../support/entity-consumer';
 import { MANIFEST, refreshNative, signInNativeClient } from '../../support/native-client';
 import { PROTECTED_PATH } from '../../support/test-app';
@@ -37,7 +36,7 @@ async function signIn(userAgent: string) {
 }
 
 beforeEach(async () => {
-  core = await startTestCore();
+  core = await startTestCore({ builtIns: { repositories: [], nativeClients: [MANIFEST] } });
   const admin = createTestBrowser();
   accountId = (await register(core, admin, 'ada@example.com')).account.id;
   notes = await startProviderApp(core, admin, 'notes', 'Notes');
@@ -71,7 +70,6 @@ const browserNamed = (browser: string) => {
 
 /** A phone signing in through the laptop's browser. */
 async function signInPhone(device?: string) {
-  await enrollNativeClient(core, laptop, MANIFEST);
   return signInNativeClient(core, laptop, MANIFEST.id, { device, inspect: true });
 }
 

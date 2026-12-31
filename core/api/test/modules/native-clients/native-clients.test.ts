@@ -24,12 +24,7 @@ import {
   nativeSessions,
 } from '../../../src/modules/native-clients/native-session.entity';
 import { oidcRecords } from '../../../src/modules/oidc/oidc-record.entity';
-import {
-  enrollNativeClient,
-  listOf,
-  pageOf,
-  removeNativeClient,
-} from '../../support/core-settings';
+import { act, removeApp } from '../../support/core-settings';
 import { type ProviderApp, startProviderApp } from '../../support/entity-consumer';
 import {
   MANIFEST,
@@ -41,7 +36,7 @@ import {
   signInNativeClient,
   type Tokens,
 } from '../../support/native-client';
-import { startTestApp } from '../../support/test-app';
+import { appTokenOf, startTestApp } from '../../support/test-app';
 import {
   enrollApp,
   register,
@@ -49,6 +44,28 @@ import {
   startTestCore,
   type TestCore,
 } from '../../support/test-core';
+
+/** The client the notes app declares in its manifest; the core fills in `apps: ['notes']`. */
+const DECLARATION = {
+  id: MANIFEST.id,
+  name: MANIFEST.name,
+  permissions: MANIFEST.permissions,
+  redirectUris: MANIFEST.redirectUris,
+};
+
+/** A client the core itself declares, calling no app. */
+const PLAIN: NativeClientManifest = { ...MANIFEST, id: 'ismou-plain', name: 'Ismou plain' };
+
+/** A browser extension the core itself declares. */
+const EXTENSION: NativeClientManifest = {
+  ...MANIFEST,
+  id: 'ismou-extension',
+  name: 'Ismou extension',
+  redirectUris: [
+    'https://bkkhmjadciohmapinhnpochajdginfim.chromiumapp.org/oauth',
+    'https://37a100d55660164522fedf379bac51a1c1d2b642.extensions.allizom.org/oauth',
+  ],
+};
 
 let core: TestCore;
 let admin: TestBrowser;
@@ -59,6 +76,7 @@ let logoutTokens: string[];
 beforeEach(async () => {
   logoutTokens = [];
   core = await startTestCore({
+    builtIns: { repositories: [], nativeClients: [PLAIN, EXTENSION] },
     fetch: async (input, init) => {
       const request = new Request(input, init);
       if (new URL(request.url).pathname.endsWith(APP_PROTOCOL_PATHS.backChannelLogout)) {
@@ -72,7 +90,9 @@ beforeEach(async () => {
   });
   admin = createTestBrowser();
   await register(core, admin, 'ada@example.com');
-  notes = await startProviderApp(core, admin, 'notes', 'Notes');
+  notes = await startProviderApp(core, admin, 'notes', 'Notes', {
+    nativeClients: [DECLARATION],
+  });
 });
 
 afterEach(async () => {
@@ -81,9 +101,6 @@ afterEach(async () => {
 });
 
 const oidc = (path: string) => oidcUrl(core, path);
-
-const enroll = (browser: TestBrowser, manifest: unknown = MANIFEST) =>
-  enrollNativeClient(core, browser, manifest);
 
 const signInNatively = (browser: TestBrowser, options?: NativeSignInOptions) =>
   signInNativeClient(core, browser, MANIFEST.id, options);
@@ -96,22 +113,23 @@ const directoryWith = (accessToken: string) =>
   });
 
 describe('native clients', () => {
-  it('are enrolled and listed by administrators only', async () => {
-    const member = createTestBrowser();
-    await register(core, member, 'grace@example.com', 'Grace Hopper');
-    expect((await enroll(member)).status).toBe(403);
+  it('refuse a web redirect URI in a declaration, and ids an app holds; apps refuse theirs', async () => {
+    const manifest = await notes.app.manifest();
+    const bad = await admin.sendJson(core.api(CORE_WEB_API_PATHS.apps), {
+      manifest: {
+        ...manifest,
+        nativeClients: [
+          {
+            id: 'bad-extension',
+            name: 'Bad extension',
+            permissions: ['account:read'],
+            redirectUris: ['https://evil.example/callback'],
+          },
+        ],
+      },
+    });
+    expect(bad.status).toBe(400);
 
-    expect((await enroll(admin)).status).toBe(200);
-    const page = await pageOf(core, admin, 'administration', 'apps');
-    expect(listOf(page, 'clients')).toEqual([expect.objectContaining({ id: MANIFEST.id })]);
-  });
-
-  it('refuse web redirect URIs and ids an app holds; apps refuse theirs', async () => {
-    const web = { ...MANIFEST, redirectUris: ['https://evil.example/callback'] };
-    expect((await enroll(admin, web)).status).toBe(422);
-    expect((await enroll(admin, { ...MANIFEST, id: 'notes' })).status).toBe(409);
-
-    await enroll(admin);
     const impostor = await startTestApp(core.url, {
       manifest: { id: MANIFEST.id, name: 'Impostor', permissions: ['account:read'], types: [] },
     });
@@ -120,15 +138,6 @@ describe('native clients', () => {
   });
 
   it("are called from a browser extension's own origin, no other", async () => {
-    const extension = {
-      ...MANIFEST,
-      id: 'ismou-extension',
-      redirectUris: [
-        'https://bkkhmjadciohmapinhnpochajdginfim.chromiumapp.org/oauth',
-        'https://37a100d55660164522fedf379bac51a1c1d2b642.extensions.allizom.org/oauth',
-      ],
-    };
-    expect((await enroll(admin, extension)).status).toBe(200);
     const push = (clientId: string, origin: string) =>
       fetch(oidc('/request'), {
         method: 'POST',
@@ -137,7 +146,7 @@ describe('native clients', () => {
           client_id: clientId,
           response_type: 'code',
           redirect_uri:
-            clientId === extension.id ? (extension.redirectUris[0] as string) : REDIRECT_URI,
+            clientId === EXTENSION.id ? (EXTENSION.redirectUris[0] as string) : REDIRECT_URI,
           scope: 'openid directory:read',
           code_challenge: createHash('sha256').update('verifier').digest('base64url'),
           code_challenge_method: 'S256',
@@ -145,7 +154,7 @@ describe('native clients', () => {
       });
 
     const chromium = await push(
-      extension.id,
+      EXTENSION.id,
       'chrome-extension://bkkhmjadciohmapinhnpochajdginfim',
     );
     expect(chromium.status).toBe(201);
@@ -153,18 +162,16 @@ describe('native clients', () => {
       'chrome-extension://bkkhmjadciohmapinhnpochajdginfim',
     );
     const firefox = 'moz-extension://8a061e67-e8fe-4c45-ba55-f31ab00c9766';
-    expect((await push(extension.id, firefox)).status).toBe(201);
+    expect((await push(EXTENSION.id, firefox)).status).toBe(201);
 
     expect(
-      (await push(extension.id, 'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')).status,
+      (await push(EXTENSION.id, 'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')).status,
     ).toBe(400);
-    expect((await push(extension.id, 'https://evil.example')).status).toBe(400);
-    await enroll(admin);
+    expect((await push(EXTENSION.id, 'https://evil.example')).status).toBe(400);
     expect((await push(MANIFEST.id, firefox)).status).toBe(400);
   });
 
   it('sign an account in as public clients, and reach the core API with its token', async () => {
-    await enroll(admin);
     const { tokens, consent } = await signInNatively(admin, { inspect: true });
 
     expect(consent?.app).toEqual({
@@ -188,7 +195,6 @@ describe('native clients', () => {
   });
 
   it('get no more than their manifest allows, and no offline access without consent prompt', async () => {
-    await enroll(admin);
     const { tokens } = await signInNatively(admin, {
       scope: 'openid offline_access notes.note:read notes.note:write',
     });
@@ -196,7 +202,6 @@ describe('native clients', () => {
   });
 
   it('rotate their refresh tokens, a replayed one ending the grant', async () => {
-    await enroll(admin);
     const { tokens } = await signInNatively(admin);
 
     const rotated = await refresh(tokens.refresh_token);
@@ -210,7 +215,6 @@ describe('native clients', () => {
   });
 
   it('stay signed in when the browser signs out (offline access)', async () => {
-    await enroll(admin);
     const { tokens } = await signInNatively(admin);
 
     const signOut = await admin.navigate(oidc('/session/end'));
@@ -221,17 +225,16 @@ describe('native clients', () => {
     expect((await refresh(tokens.refresh_token)).status).toBe(200);
   });
 
-  it('lose every token, and their consents, when revoked', async () => {
-    await enroll(admin);
+  it('lose every token, and their consents, when the app declaring them is revoked', async () => {
     const { tokens } = await signInNatively(admin);
 
-    const revoked = await removeNativeClient(core, admin, MANIFEST.id);
-    expect(revoked.status).toBe(200);
+    await removeApp(core, admin, 'notes', true);
     expect((await directoryWith(tokens.access_token)).status).toBe(401);
     // The client itself is unknown now (`invalid_client`).
     expect((await refresh(tokens.refresh_token)).status).toBe(401);
 
-    await enroll(admin);
+    // Re-enrolling the app enrolls its client again, and consent is asked again.
+    await enrollApp(core, admin, notes.app);
     const { consent } = await signInNatively(admin, { inspect: true });
     expect(consent?.newPermissions).toEqual(['directory:read', 'notes.note:read']);
   });
@@ -246,15 +249,49 @@ async function eventually(check: () => boolean) {
   throw new Error('Never happened.');
 }
 
+describe('the app declaring a client', () => {
+  it('suspends it when removed, and brings it back when restored, consents kept', async () => {
+    const { tokens } = await signInNatively(admin);
+    await removeApp(core, admin, 'notes');
+    // Suspended: its devices are signed out.
+    expect((await refresh(tokens.refresh_token)).status).toBe(401);
+
+    const restored = await act(core, admin, 'administration', 'restore-app', {
+      input: { app: 'notes' },
+    });
+    expect(restored.status).toBe(200);
+    const { consent } = await signInNatively(admin, { inspect: true });
+    expect(consent?.newPermissions).toEqual([]);
+  });
+
+  it('drops it when its declaration leaves the app’s manifest', async () => {
+    const { tokens } = await signInNatively(admin);
+    const manifest = await notes.app.manifest();
+    const updated = await fetch(core.api(CORE_API_PATHS.appManifest), {
+      method: 'PUT',
+      headers: {
+        authorization: `Bearer ${await appTokenOf(notes.app)}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ ...manifest, nativeClients: [] }),
+    });
+    expect(updated.status).toBe(204);
+
+    expect((await refresh(tokens.refresh_token)).status).toBe(401);
+  });
+});
+
 describe('native sessions', () => {
   /** The native client, calling the notes app's own API. */
-  const CALLING: NativeClientManifest = { ...MANIFEST, apps: ['notes'] };
-
   /** The native client asks for a session code of the app (`audience`). */
-  const askCode = (subjectToken: string, fields: Record<string, string> = {}) =>
+  const askCode = (
+    subjectToken: string,
+    fields: Record<string, string> = {},
+    clientId = MANIFEST.id,
+  ) =>
     postForm(oidc('/token'), {
       grant_type: NATIVE_SESSION.grantType,
-      client_id: MANIFEST.id,
+      client_id: clientId,
       subject_token: subjectToken,
       subject_token_type: NATIVE_SESSION.accessTokenType,
       [NATIVE_SESSION.audienceParam]: 'notes',
@@ -327,7 +364,6 @@ describe('native sessions', () => {
 
   describe('consent', () => {
     it('shows the apps the client calls and records their consents with its own', async () => {
-      await enroll(admin, CALLING);
       const { consent } = await signInNatively(admin, { inspect: true });
 
       expect(consent?.apps).toEqual([
@@ -349,7 +385,6 @@ describe('native sessions', () => {
     });
 
     it('opens again when only an app it calls has permissions never allowed', async () => {
-      await enroll(admin, CALLING);
       await signInNatively(admin);
       // A public client confirms each sign-in, though nothing is new.
       const again = await signInNatively(admin, { inspect: true });
@@ -373,7 +408,6 @@ describe('native sessions', () => {
 
   describe('session codes', () => {
     it('are opaque codes of one app, for a minute', async () => {
-      await enroll(admin, CALLING);
       const { tokens } = await signInNatively(admin);
       const response = await askCode(tokens.access_token, {
         requested_token_type: NATIVE_SESSION.codeType,
@@ -388,16 +422,18 @@ describe('native sessions', () => {
     });
 
     it('are refused for an app the manifest does not list, or to a client listing none', async () => {
-      await enroll(admin, CALLING);
       const { tokens } = await signInNatively(admin);
       const unlisted = await askCode(tokens.access_token, {
         [NATIVE_SESSION.audienceParam]: 'calendar',
       });
       expect(await errorOf(unlisted)).toBe('invalid_target');
 
-      await enroll(admin, MANIFEST);
-      const { tokens: plain } = await signInNatively(admin);
-      expect(await errorOf(await askCode(plain.access_token))).toBe('unauthorized_client');
+      const plain = await signInNativeClient(core, admin, PLAIN.id, {
+        scope: 'openid offline_access directory:read',
+      });
+      expect(await errorOf(await askCode(plain.tokens.access_token, {}, PLAIN.id))).toBe(
+        'unauthorized_client',
+      );
     });
 
     it('are refused to an app', async () => {
@@ -412,7 +448,6 @@ describe('native sessions', () => {
     });
 
     it('are refused for a subject token of another client, or a wrong token type', async () => {
-      await enroll(admin, CALLING);
       await signInToApp(admin, notes.app);
       const { tokens } = await signInNatively(admin);
       const [appsToken = ''] = notes.app.accessTokens();
@@ -422,7 +457,6 @@ describe('native sessions', () => {
     });
 
     it('need the account to have allowed the app', async () => {
-      await enroll(admin, CALLING);
       const { tokens } = await signInNatively(admin);
       core.database.delete(appConsents).where(eq(appConsents.appId, 'notes')).run();
       expect(await errorOf(await askCode(tokens.access_token))).toBe('consent_required');
@@ -431,7 +465,6 @@ describe('native sessions', () => {
 
   describe('redeemed', () => {
     it("give the app a sign-in's tokens for the account, which refresh", async () => {
-      await enroll(admin, CALLING);
       const { app } = await openSession();
 
       expect(app.scope.split(' ')).toEqual(
@@ -458,7 +491,6 @@ describe('native sessions', () => {
     });
 
     it('once, by their app only, before they expire', async () => {
-      await enroll(admin, CALLING);
       const { tokens } = await signInNatively(admin);
 
       const used = await codeOf(tokens.access_token);
@@ -491,7 +523,6 @@ describe('native sessions', () => {
     });
 
     it("are refused once the device's grant is gone", async () => {
-      await enroll(admin, CALLING);
       const { tokens } = await signInNatively(admin);
       const code = await codeOf(tokens.access_token);
       expect((await revokeDevice(tokens.refresh_token)).status).toBe(200);
@@ -501,7 +532,6 @@ describe('native sessions', () => {
 
   describe('end with the native grant', () => {
     it('when the device is signed out from the list of devices', async () => {
-      await enroll(admin, CALLING);
       const { device, app } = await openSession();
       const [listed] = core.devices
         .list(await accountIdOf(admin))
@@ -515,7 +545,6 @@ describe('native sessions', () => {
     });
 
     it('when the device revokes its refresh token: the app is told (back-channel logout)', async () => {
-      await enroll(admin, CALLING);
       const { device, app } = await openSession();
       const { sid } = await verifyIdToken(app.id_token);
 
@@ -526,17 +555,7 @@ describe('native sessions', () => {
       expect(decodeJwt(logoutTokens[0] ?? '')).toMatchObject({ aud: 'notes', sid });
     });
 
-    it('when the native client is revoked', async () => {
-      await enroll(admin, CALLING);
-      const { app } = await openSession();
-      const revoked = await removeNativeClient(core, admin, MANIFEST.id);
-      expect(revoked.status).toBe(200);
-      expect(await errorOf(await refreshAsApp(app.refresh_token))).toBe('invalid_grant');
-      await eventually(() => logoutTokens.length === 1);
-    });
-
     it('even when the core missed its end: the app refreshes no more', async () => {
-      await enroll(admin, CALLING);
       const { app } = await openSession();
       const [session] = core.database.select().from(nativeSessions).all();
       core.database
@@ -553,7 +572,6 @@ describe('native sessions', () => {
   });
 
   it('leave native clients without entity grants', async () => {
-    await enroll(admin, CALLING);
     await signInToApp(admin, notes.app);
     const { tokens } = await signInNatively(admin);
     const response = await postForm(oidc('/token'), {

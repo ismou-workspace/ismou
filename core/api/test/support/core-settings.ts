@@ -129,16 +129,6 @@ export async function invite(
 export const removeApp = (core: TestCore, admin: TestBrowser, app: string, deleteFiles = false) =>
   act(core, admin, 'administration', 'remove-app', { of: app, input: { delete: deleteFiles } });
 
-export const enrollNativeClient = (core: TestCore, admin: TestBrowser, manifest: unknown) =>
-  act(core, admin, 'administration', 'enroll-client', {
-    input: { manifest: JSON.stringify(manifest) },
-  });
-
-export const removeNativeClient = (core: TestCore, admin: TestBrowser, clientId: string) =>
-  act(core, admin, 'administration', 'remove-client', {
-    in: { list: 'clients', item: clientId },
-  });
-
 export const restartApp = (core: TestCore, admin: TestBrowser, app: string) =>
   act(core, admin, 'administration', 'restart', { of: app });
 

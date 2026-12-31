@@ -1,67 +1,31 @@
 import { useUndoable } from '@ismou-workspace/app-react';
-import {
-  AppManifestSchema,
-  type DelegablePermission,
-  WebUrlSchema,
-} from '@ismou-workspace/contracts';
-import {
-  type EnrollmentRequest,
-  type EnrollmentReview,
-  type EnrollmentWarningCode,
-  type NativeClientManifest,
-  NativeClientManifestSchema,
+import { AppManifestSchema, WebUrlSchema } from '@ismou-workspace/contracts';
+import type {
+  EnrollmentRequest,
+  EnrollmentReview,
+  EnrollmentWarningCode,
 } from '@ismou-workspace/core-contracts';
 import { useSharedMessages } from '@ismou-workspace/translations/react';
 import { AppWarnings, Button, Dialog, Facts, Field, TextArea } from '@ismou-workspace/ui';
 import { ApiError } from '@ismou-workspace/web-kit';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { usePermissionText } from '../../../shared/permissions/use-permission-groups';
 import { useMessages } from '../../../translations';
-import { enrollApp, enrollClient, reviewEnrollment } from '../../api/admin.api';
+import { enrollApp, reviewEnrollment } from '../../api/admin.api';
 import { useAppsChanged, useEnrolledApps } from '../../api/use-admin';
 
 /** What was reviewed, to be added as it is. */
-type Reviewed =
-  | { kind: 'app'; request: EnrollmentRequest; review: EnrollmentReview }
-  | { kind: 'client'; text: string; manifest: NativeClientManifest };
+interface Reviewed {
+  request: EnrollmentRequest;
+  review: EnrollmentReview;
+}
 
 class Refused extends Error {}
-
-function Permissions({
-  permissions,
-  types,
-}: {
-  permissions: readonly DelegablePermission[] | EnrollmentReview['manifest']['permissions'];
-  types: EnrollmentReview['manifest']['types'];
-}) {
-  const text = usePermissionText(types);
-  return permissions.map((permission) => text(permission).label).join(', ');
-}
 
 /** What adding it would do: the risks first, then what it is. */
 function Summary({ reviewed }: { reviewed: Reviewed }) {
   const t = useMessages().admin.enroll;
   const apps = useEnrolledApps().data?.apps;
-  if (reviewed.kind === 'client') {
-    const { manifest } = reviewed;
-    return (
-      <Facts
-        facts={[
-          { id: 'identifier', name: t.identifier, value: manifest.id },
-          {
-            id: 'permissions',
-            name: t.permissions,
-            value: <Permissions permissions={manifest.permissions} types={[]} />,
-          },
-          ...(manifest.apps?.length
-            ? [{ id: 'apps', name: t.speaksTo, value: manifest.apps.join(', ') }]
-            : []),
-          { id: 'returns', name: t.returns, value: manifest.redirectUris.join(', ') },
-        ]}
-      />
-    );
-  }
   const { manifest, warnings } = reviewed.review;
   const replaced = apps?.find(({ id }) => id === manifest.id)?.name ?? manifest.id;
   const words: Record<EnrollmentWarningCode, [string, string]> = {
@@ -91,8 +55,8 @@ function Summary({ reviewed }: { reviewed: Reviewed }) {
 }
 
 /**
- * Add an app hosted elsewhere, by its address or its pasted manifest; a native client is pasted
- * here too. Nothing is added before what it does has been read.
+ * Add an app hosted elsewhere, by its address or its pasted manifest. Nothing is added before
+ * what it does has been read.
  */
 export function EnrollDialog({ url, onClose }: { url?: string; onClose: () => void }) {
   const t = useMessages().admin.enroll;
@@ -111,7 +75,7 @@ export function EnrollDialog({ url, onClose }: { url?: string; onClose: () => vo
         if (!parsed.success) throw new Refused(t.badAddress);
         const request = { url: parsed.data };
         try {
-          return { kind: 'app', request, review: await reviewEnrollment(request) };
+          return { request, review: await reviewEnrollment(request) };
         } catch (error) {
           if (error instanceof ApiError && error.status < 500) throw error;
           throw new Refused(t.silent(parsed.data));
@@ -123,24 +87,16 @@ export function EnrollDialog({ url, onClose }: { url?: string; onClose: () => vo
       } catch {
         throw new Refused(t.badManifest);
       }
-      const client = NativeClientManifestSchema.safeParse(json);
-      if (client.success) return { kind: 'client', text: asked.manifest, manifest: client.data };
       const app = AppManifestSchema.safeParse(json);
       if (!app.success) throw new Refused(t.badManifest);
       const request = { manifest: app.data };
-      return { kind: 'app', request, review: await reviewEnrollment(request) };
+      return { request, review: await reviewEnrollment(request) };
     },
     onSuccess: setReviewed,
   });
 
   const add = useMutation({
-    mutationFn: async (what: Reviewed) => {
-      if (what.kind === 'client') {
-        await enrollClient(what.text);
-        return what.manifest.name;
-      }
-      return (await enrollApp(what.request)).name;
-    },
+    mutationFn: async (what: Reviewed) => (await enrollApp(what.request)).name,
     onSuccess: async (name) => {
       done({ message: t.added(name) });
       onClose();

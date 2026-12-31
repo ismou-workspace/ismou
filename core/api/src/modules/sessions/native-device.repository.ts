@@ -1,4 +1,4 @@
-import { and, count, eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { CoreDatabase } from '../../database/core-database';
 import { nativeDevices } from './native-device.entity';
 
@@ -39,16 +39,6 @@ export function createNativeDeviceRepository(database: CoreDatabase) {
         .from(nativeDevices)
         .where(eq(nativeDevices.accountId, accountId))
         .all();
-    },
-
-    /** How many devices are signed in with a client. */
-    countByClient(clientId: string): number {
-      const counted = database
-        .select({ devices: count() })
-        .from(nativeDevices)
-        .where(eq(nativeDevices.clientId, clientId))
-        .get();
-      return counted?.devices ?? 0;
     },
 
     deleteByClient(clientId: string) {

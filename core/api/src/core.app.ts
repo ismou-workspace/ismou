@@ -393,7 +393,6 @@ export function createCoreApp({
       oidcRecords.deleteByClientId(clientId);
       nativeDevices.deleteByClient(clientId);
     },
-    countDevices: nativeDevices.countByClient,
     consents,
     recordActivity,
     builtIns: builtIns.nativeClients,
@@ -412,10 +411,15 @@ export function createCoreApp({
     },
     appsChanged: () => changeReports.appsChanged(),
     isNativeClient: (clientId) => nativeClientRecords.findAny(clientId) !== undefined,
-    // The native clients an app declares follow its manifest in force, and go when it is revoked.
-    syncNativeClients: (appId, manifest) => {
-      if (manifest) nativeClientService.syncFromApp(appId, manifest.nativeClients ?? []);
-      else nativeClientService.revokeFromApp(appId, null);
+    // The native clients an app declares follow its manifest in force, and go when it is removed.
+    syncNativeClients: (change) => {
+      if (change.manifest) {
+        nativeClientService.syncFromApp(change.appId, change.manifest.nativeClients ?? []);
+      } else if (change.removal === 'suspend') {
+        nativeClientService.suspendFromApp(change.appId, change.removedBy);
+      } else {
+        nativeClientService.revokeFromApp(change.appId, change.removedBy);
+      }
     },
     consents,
     deleteAppFiles: storageService.deleteAllOf,
@@ -711,7 +715,6 @@ export function createCoreApp({
         appService,
         entityTypeService,
         marketplaceService,
-        nativeClientService,
         accountData: accountDataGateway,
         exportService,
         usage: usageService,

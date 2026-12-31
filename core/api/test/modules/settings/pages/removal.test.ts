@@ -1,16 +1,8 @@
-import type { NativeClientManifest } from '@ismou-workspace/core-contracts';
 import { createTestBrowser, type TestBrowser } from '@ismou-workspace/test-kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REMOVAL_UNDO_MS } from '../../../../src/modules/apps/removal';
 import { appConsents } from '../../../../src/modules/consents/app-consent.entity';
-import {
-  act,
-  enrollNativeClient,
-  listOf,
-  pageOf,
-  removeApp,
-  removeNativeClient,
-} from '../../../support/core-settings';
+import { act, listOf, pageOf, removeApp } from '../../../support/core-settings';
 import { SAMPLE_MANIFEST, startTestApp, type TestApp } from '../../../support/test-app';
 import {
   enrollApp,
@@ -19,14 +11,6 @@ import {
   startTestCore,
   type TestCore,
 } from '../../../support/test-core';
-
-const CLIENT: NativeClientManifest = {
-  kind: 'native',
-  id: 'notes-phone',
-  name: 'Notes phone',
-  permissions: ['directory:read'],
-  redirectUris: ['net.ismou.test:/oauth'],
-};
 
 let core: TestCore;
 let app: TestApp;
@@ -95,24 +79,5 @@ describe('removing an app', () => {
     const done = await removeApp(core, admin, SAMPLE_MANIFEST.id, true);
 
     expect(await done.json()).not.toHaveProperty('undo');
-  });
-});
-
-describe('a removed native client', () => {
-  const clients = async () =>
-    listOf(await pageOf(core, admin, 'administration', 'apps'), 'clients');
-
-  it('stays listed, and is enrolled again from there', async () => {
-    await enrollNativeClient(core, admin, CLIENT);
-    await removeNativeClient(core, admin, CLIENT.id);
-
-    expect(await clients()).toMatchObject([
-      { description: 'Removed. Nobody can sign in to it', actions: [{ id: 'restore-client' }] },
-    ]);
-    const restored = await act(core, admin, 'administration', 'restore-client', {
-      in: { list: 'clients', item: CLIENT.id },
-    });
-    expect(restored.status).toBe(200);
-    expect(await clients()).toMatchObject([{ actions: [{ id: 'remove-client' }] }]);
   });
 });
