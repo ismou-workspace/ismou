@@ -79,7 +79,7 @@ export async function startTestCore({
   backupRunner,
   restart,
   supervisor,
-  builtIns = { repositories: [], nativeClients: [] },
+  builtIns = { apps: [], nativeClients: [] },
   database: earlierDatabase,
   signUp = 'open',
   backgroundJobs = false,

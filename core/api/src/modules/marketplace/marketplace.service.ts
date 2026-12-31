@@ -12,6 +12,7 @@ import {
   AddressingProbeSchema,
   type AppRepository,
   type AppRepositoryInput,
+  type BuiltInApp,
   type CoreUpdateApp,
   type Installation,
   type InstallationState,
@@ -28,6 +29,7 @@ import type { RecordActivity } from '../activity/activity-log.service';
 import type { AppService } from '../apps/app.service';
 import { REMOVAL_UNDO_MS, restorable } from '../apps/removal';
 import type { BackupApp } from '../backups/backup-copy';
+import type { InstanceSettingRepository } from '../settings/instance-setting.repository';
 import { type AppBundleStore, InvalidBundleError } from './app-bundle.store';
 import { type AppPackageGateway, AppPackageUnavailableError } from './app-package.gateway';
 import { DEFAULT_APP_PORTS, type PortRange } from './app-ports';
@@ -95,10 +97,16 @@ export interface MarketplaceServiceOptions {
    */
   publicFetch: typeof globalThis.fetch;
   /**
-   * The repositories every core lists (`built-in-repositories.json`): added when missing, never
-   * removed.
+   * Ismou's own apps, declared by the core itself (`built-in-apps.json`): their id, and the
+   * repository their releases are read from. The core lists these repositories, moves the
+   * installations an earlier core left on a former address over to them, and updates these apps
+   * with itself.
    */
-  builtInRepositories: readonly string[];
+  builtInApps: readonly BuiltInApp[];
+  /** The version running: Ismou's own apps update when it changes (`settings.coreVersion`). */
+  version: string;
+  /** Where the version that last started is kept. */
+  settings: Pick<InstanceSettingRepository, 'coreVersion' | 'setCoreVersion'>;
   recordActivity: RecordActivity;
   logger: Logger;
   now?: () => number;
@@ -126,7 +134,9 @@ export function createMarketplaceService({
   runtime,
   appService,
   publicFetch,
-  builtInRepositories,
+  builtInApps,
+  version,
+  settings,
   recordActivity,
   logger,
   now = () => Date.now(),
@@ -143,13 +153,19 @@ export function createMarketplaceService({
       return url;
     }
   };
-  const builtInFiles = builtInRepositories.map(filesUrlOf);
-  const isBuiltIn = (repository: AppRepositoryRecord) =>
-    builtInFiles.includes(filesUrlOf(repository.url));
+  /** Ismou's own app ids, and the files address of each one's declared repository. */
+  const builtInIds = new Set(builtInApps.map(({ id }) => id));
+  const declaredFiles = new Map(
+    builtInApps.map(({ id, repository }) => [id, filesUrlOf(repository)] as const),
+  );
+  const declaredList = [...declaredFiles.values()];
+  /** Whether a URL reads the files of a repository the core declares. */
+  const isDeclared = (url: string) => declaredList.includes(filesUrlOf(url));
+  const isBuiltIn = (repository: AppRepositoryRecord) => isDeclared(repository.url);
   /** Ismou's own apps first, in their file's order; then the others, as they were added. */
   const listOrder = (repository: AppRepositoryRecord) => {
-    const index = builtInFiles.indexOf(filesUrlOf(repository.url));
-    return index === -1 ? builtInFiles.length : index;
+    const index = declaredList.indexOf(filesUrlOf(repository.url));
+    return index === -1 ? declaredList.length : index;
   };
 
   /** Whether a package runs on this core. */
@@ -174,15 +190,16 @@ export function createMarketplaceService({
   }
 
   /**
-   * Lists the built-in repositories an administrator didn't add already (by any address of the
-   * same files): the ones they did add stay as they are, with the apps installed from them.
+   * Lists the repositories of Ismou's own apps an administrator didn't add already (by any
+   * address of the same files): the ones they did add stay as they are, with the apps installed
+   * from them.
    */
   function addBuiltInRepositories() {
     const listed = new Set(repositories.list().map(({ url }) => filesUrlOf(url)));
-    for (const url of builtInRepositories) {
-      if (listed.has(filesUrlOf(url))) continue;
-      repositories.create({ url, addedBy: null });
-      listed.add(filesUrlOf(url));
+    for (const { repository } of builtInApps) {
+      if (listed.has(filesUrlOf(repository))) continue;
+      repositories.create({ url: repository, addedBy: null });
+      listed.add(filesUrlOf(repository));
     }
   }
   addBuiltInRepositories();
@@ -337,6 +354,92 @@ export function createMarketplaceService({
     }
   }
 
+  /**
+   * Reconciles what an earlier core left with what this one declares, once per start: a
+   * repository the core itself added for one of Ismou's own apps at a former address moves its
+   * installations to the declared repository and goes; and when the core runs a new version,
+   * Ismou's own apps installed take the release their repository offers, when it runs here.
+   * Listed reads wait for it; a failure is logged and retried on the next read.
+   */
+  let synced: Promise<void> | undefined;
+  function syncBuiltInApps(): Promise<void> {
+    synced ??= reconcileBuiltInApps().catch((error) => {
+      synced = undefined;
+      logger.error({ err: error }, 'Unable to sync the built-in apps');
+    });
+    return synced;
+  }
+
+  async function reconcileBuiltInApps() {
+    // A repository the core itself added at an address it no longer declares, offering one of
+    // Ismou's own apps: an earlier core's address of it (its repository moved). Its installations
+    // move to the declared repository before it goes (their reference would be null otherwise).
+    for (const record of repositories.list()) {
+      if (record.addedBy !== null || isDeclared(record.url)) continue;
+      let offered: AppPackage;
+      try {
+        offered = await packages.fetchPackage(record.url);
+      } catch {
+        // Unreadable: not identifiable as one of Ismou's own; it stays, as it was.
+        continue;
+      }
+      if (!builtInIds.has(offered.id)) continue;
+      const canonical = repositories
+        .list()
+        .find((each) => filesUrlOf(each.url) === declaredFiles.get(offered.id));
+      if (!canonical) continue;
+      for (const installation of [
+        installations.find(offered.id),
+        installations.findRemoved(offered.id),
+      ]) {
+        if (installation?.repositoryId === record.id) {
+          installations.setRepository(offered.id, canonical.id);
+        }
+      }
+      repositories.delete(record.id);
+      listings.delete(record.id);
+      logger.info(
+        { app: offered.id, from: record.url, to: canonical.url },
+        'Moved one of Ismou’s apps to its declared repository',
+      );
+    }
+    await updateBuiltInAppsWithCore();
+  }
+
+  /**
+   * Ismou's own apps update with Ismou: when the core runs a version it did not last start on,
+   * each one installed takes the release its declared repository offers, when it runs here. The
+   * other apps update as their administrator decides.
+   */
+  async function updateBuiltInAppsWithCore() {
+    if (settings.coreVersion() === version) return;
+    if (runtime) {
+      for (const record of installations.list()) {
+        if (!builtInIds.has(record.appId)) continue;
+        const repository = record.repositoryId ? repositories.find(record.repositoryId) : undefined;
+        if (!repository) continue;
+        const listing = await readListing(repository, true).catch(() => undefined);
+        if (listing?.status !== 'available' || listing.package.id !== record.appId) continue;
+        if (listing.compatibility !== 'compatible') continue;
+        // Only a later release with different files, as an administrator's update would take.
+        if (offerStatus(listing.package, record.package) !== 'update') continue;
+        recordActivity({
+          action: 'app:installed',
+          accountId: null,
+          appId: record.appId,
+          details: {
+            name: listing.package.name,
+            version: listing.package.version,
+            url: appUrlOf(record.appId),
+          },
+        });
+        jobs.set(record.appId, { state: 'installing', error: null });
+        void deploy(record, listing.package, repository.url, undefined);
+      }
+    }
+    settings.setCoreVersion(version);
+  }
+
   async function availablePackage(repository: AppRepositoryRecord): Promise<AppPackage> {
     const listing = await readListing(repository, true);
     if (listing.status !== 'available') throw new HTTPException(502, { message: listing.reason });
@@ -375,13 +478,18 @@ export function createMarketplaceService({
   const toRepository = async (
     repository: AppRepositoryRecord,
     fresh = false,
-  ): Promise<AppRepository> => ({
-    id: repository.id,
-    url: repository.url,
-    addedAt: repository.addedAt.toISOString(),
-    builtIn: isBuiltIn(repository),
-    listing: await readListing(repository, fresh),
-  });
+  ): Promise<AppRepository> => {
+    const listing = await readListing(repository, fresh);
+    const offered = listing.status === 'available' ? listing.package.id : undefined;
+    return {
+      id: repository.id,
+      url: repository.url,
+      addedAt: repository.addedAt.toISOString(),
+      // One of Ismou's own apps: at its declared address, or offered by this repository.
+      builtIn: isBuiltIn(repository) || (offered !== undefined && builtInIds.has(offered)),
+      listing,
+    };
+  };
 
   function toInstallation(record: InstallationRecord): Installation {
     const url = appUrlOf(record.appId);
@@ -494,6 +602,7 @@ export function createMarketplaceService({
 
   return {
     async listRepositories(): Promise<AppRepository[]> {
+      await syncBuiltInApps();
       const ordered = repositories
         .list()
         .map((repository, added) => ({ repository, added }))
@@ -515,6 +624,19 @@ export function createMarketplaceService({
       if (repositories.list().some(({ url }) => filesUrlOf(url) === filesUrlOf(input.url))) {
         throw new HTTPException(409, { message: 'This repository is listed already.' });
       }
+      // Ismou's own apps come from the repository the core declares, not from one added here.
+      try {
+        const offered = await packages.fetchPackage(input.url);
+        if (builtInIds.has(offered.id)) {
+          throw new HTTPException(409, {
+            message: `${offered.name} is Ismou's own app: the core lists its repository.`,
+          });
+        }
+      } catch (error) {
+        if (error instanceof HTTPException) throw error;
+        // Unreadable: listed as such, as before.
+        if (!(error instanceof AppPackageUnavailableError)) throw error;
+      }
       const repository = repositories.create({ url: input.url, addedBy });
       recordActivity({
         action: 'admin:repository-added',
@@ -527,7 +649,11 @@ export function createMarketplaceService({
     /** Removes a repository from the marketplace; the apps installed from it keep running. */
     removeRepository(id: string, removedBy: string) {
       const repository = getRepository(id);
-      if (isBuiltIn(repository)) {
+      const offered = listings.get(id)?.listing;
+      if (
+        isBuiltIn(repository) ||
+        (offered?.status === 'available' && builtInIds.has(offered.package.id))
+      ) {
         throw new HTTPException(409, { message: 'Ismou lists this repository: it stays.' });
       }
       repositories.delete(id);
@@ -544,6 +670,7 @@ export function createMarketplaceService({
      * or now when `fresh`).
      */
     async listInstallations(fresh = false): Promise<Installation[]> {
+      await syncBuiltInApps();
       const records = installations.list();
       await Promise.all(
         records.map(async ({ appId, repositoryId }) => {
@@ -601,6 +728,11 @@ export function createMarketplaceService({
       checkCoreIdle();
       const repository = getRepository(repositoryId);
       const appPackage = await availablePackage(repository);
+      if (builtInIds.has(appPackage.id) && !isBuiltIn(repository)) {
+        throw new HTTPException(409, {
+          message: `${appPackage.name} is Ismou's own app: install it from the repository the core lists.`,
+        });
+      }
       if (RESERVED_APP_IDS.has(appPackage.id)) {
         throw new HTTPException(409, {
           message: `The id \`${appPackage.id}\` is the core's: ${appPackage.name} can't run here.`,
@@ -708,6 +840,11 @@ export function createMarketplaceService({
      */
     async uninstall(appId: string, deleteData: boolean, uninstalledBy: string) {
       checkCoreIdle();
+      if (builtInIds.has(appId)) {
+        throw new HTTPException(409, {
+          message: 'Ismou’s own app: it stays, and updates with Ismou.',
+        });
+      }
       const record = getInstallation(appId);
       checkIdle(appId);
       if (isEnrolledHere(appId)) {
@@ -756,9 +893,15 @@ export function createMarketplaceService({
      * Starts every installed app (the core starts): in the background, each on its own. Those
      * that don't run on this core wait for their release, looked for every few minutes.
      */
-    startInstalled() {
+    async startInstalled() {
       if (!runtime) return;
+      // First reconcile what an earlier core left, and update Ismou's own apps with this one.
+      await syncBuiltInApps();
       for (const record of installations.list()) {
+        // The sync is already installing the update of Ismou's own apps it found; an app whose
+        // update failed starts on its installed version, as it would have.
+        const state = jobs.get(record.appId)?.state;
+        if (state === 'installing' || state === 'starting') continue;
         const repository = record.repositoryId ? repositories.find(record.repositoryId) : undefined;
         void deploy(record, record.package, repository?.url, undefined);
       }
@@ -769,6 +912,9 @@ export function createMarketplaceService({
     busy(): boolean {
       return [...jobs.values()].some(({ state }) => state === 'installing' || state === 'starting');
     },
+
+    /** Whether an app id is one of Ismou's own, declared by the core: it can't be uninstalled. */
+    isBuiltInApp: (appId: string) => builtInIds.has(appId),
 
     /**
      * What a core speaking platform version `core` would do to the installed apps: those that

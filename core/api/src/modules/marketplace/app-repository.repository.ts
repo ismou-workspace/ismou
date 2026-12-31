@@ -2,16 +2,19 @@ import { asc, eq } from 'drizzle-orm';
 import type { CoreDatabase } from '../../database/core-database';
 import { appRepositories } from './app-repository.entity';
 
-/** A repository administrators added. */
+/** A repository administrators trust, or the core itself lists. */
 export interface AppRepositoryRecord {
   id: string;
   url: string;
+  /** Who added it: `null` for the ones the core itself lists. */
+  addedBy: string | null;
   addedAt: Date;
 }
 
-const toRecord = ({ id, url, addedAt }: typeof appRepositories.$inferSelect) => ({
+const toRecord = ({ id, url, addedBy, addedAt }: typeof appRepositories.$inferSelect) => ({
   id,
   url,
+  addedBy,
   addedAt,
 });
 

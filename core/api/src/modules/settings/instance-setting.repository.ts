@@ -7,6 +7,7 @@ const SIGN_UP_OPEN = 'signUpOpen';
 const WEB_PUSH_KEYS = 'webPushKeys';
 const BACKUP_SCHEDULE = 'backupSchedule';
 const BACKUP_FAILED = 'backupsFailedAt';
+const CORE_VERSION = 'coreVersion';
 
 const BackupScheduleSchema = z.object({
   frequency: z.enum(['daily', 'weekly']),
@@ -74,6 +75,18 @@ export function createInstanceSettingRepository(database: CoreDatabase) {
     /** `updatedBy`: the administrator; `null` for the platform itself (tests). */
     setSignUpOpen(open: boolean, updatedBy: string | null) {
       write(SIGN_UP_OPEN, open, updatedBy);
+    },
+
+    /**
+     * The version that last started, `undefined` until the first start: Ismou's own apps update
+     * with Ismou when it changes.
+     */
+    coreVersion(): string | undefined {
+      return z.string().optional().catch(undefined).parse(read(CORE_VERSION));
+    },
+
+    setCoreVersion(version: string) {
+      write(CORE_VERSION, version, null);
     },
   };
 }

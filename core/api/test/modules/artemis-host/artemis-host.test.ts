@@ -42,7 +42,7 @@ let adaId: string;
 let apps: TestApp[];
 
 beforeEach(async () => {
-  core = await startTestCore({ builtIns: { repositories: [], nativeClients: [MANIFEST] } });
+  core = await startTestCore({ builtIns: { apps: [], nativeClients: [MANIFEST] } });
   admin = createTestBrowser();
   adaId = (await register(core, admin, 'ada@example.com')).account.id;
   apps = [];

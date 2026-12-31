@@ -97,6 +97,8 @@ export {
   type AppRepositoryList,
   AppRepositoryListSchema,
   AppRepositorySchema,
+  type BuiltInApp,
+  BuiltInAppSchema,
   INSTALLATION_STATES,
   type Installation,
   type InstallationList,

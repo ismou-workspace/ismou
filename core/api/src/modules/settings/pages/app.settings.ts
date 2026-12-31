@@ -30,6 +30,7 @@ export interface AppPageOptions {
     | 'restart'
     | 'uninstall'
     | 'restore'
+    | 'isBuiltInApp'
   >;
 }
 
@@ -300,7 +301,10 @@ export function appPage(
       label: words.log,
       to: { path: `${CORE_PAGE_PATHS.adminActivity}?app=${id}` },
     });
-    if (rights.writes) actions.push(removal(name, installation !== undefined, locale));
+    // Ismou's own apps stay: they update with Ismou, and can't be removed.
+    if (rights.writes && !marketplaceService.isBuiltInApp(id)) {
+      actions.push(removal(name, installation !== undefined, locale));
+    }
     return actions;
   }
 
@@ -430,6 +434,11 @@ export function appPage(
       'remove-app': ({ of, locale, input }) => {
         rights.requireWrite();
         const app = appOf(of);
+        if (marketplaceService.isBuiltInApp(app.id)) {
+          throw new HTTPException(409, {
+            message: 'Ismou’s own app: it stays, and updates with Ismou.',
+          });
+        }
         if (input.delete === true) appService.revoke(app.id, myId, true);
         else appService.remove(app.id, myId, { installation: false });
         return removed(app, input.delete === true, locale);

@@ -431,9 +431,10 @@ export function createCoreApp({
   const appRepositories = createAppRepositoryRepository(database);
   /** Where the store's icons of apps not installed come from. */
   const repositoryOrigins = () =>
-    [...builtIns.repositories, ...appRepositories.list().map(({ url }) => url)].map(
-      (url) => new URL(repositoryFilesUrl(url)).origin,
-    );
+    [
+      ...builtIns.apps.map(({ repository }) => repository),
+      ...appRepositories.list().map(({ url }) => url),
+    ].map((url) => new URL(repositoryFilesUrl(url)).origin);
   const marketplaceService = createMarketplaceService({
     coreUrl: publicUrl,
     // Apps wait while the core is being updated (it restarts them all) or copied.
@@ -458,7 +459,9 @@ export function createCoreApp({
         : undefined,
     appService,
     publicFetch: repositoryFetch,
-    builtInRepositories: builtIns.repositories,
+    builtInApps: builtIns.apps,
+    version: config.version,
+    settings: instanceSettings,
     recordActivity,
     logger: failureLogger,
   });

@@ -36,7 +36,7 @@ async function signIn(userAgent: string) {
 }
 
 beforeEach(async () => {
-  core = await startTestCore({ builtIns: { repositories: [], nativeClients: [MANIFEST] } });
+  core = await startTestCore({ builtIns: { apps: [], nativeClients: [MANIFEST] } });
   const admin = createTestBrowser();
   accountId = (await register(core, admin, 'ada@example.com')).account.id;
   notes = await startProviderApp(core, admin, 'notes', 'Notes');

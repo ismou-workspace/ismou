@@ -78,6 +78,14 @@ export function repositoryFileUrl(repositoryUrl: string, path: string): string {
 export const AppRepositoryInputSchema = z.object({ url: WebUrlSchema });
 export type AppRepositoryInput = z.input<typeof AppRepositoryInputSchema>;
 
+/**
+ * One of Ismou's own apps, declared by the core itself (`built-in-apps.json`): its id, and the
+ * repository its releases are read from. The core lists that repository, moves the installations
+ * an earlier core left on a former address over to it, and updates the app with itself.
+ */
+export const BuiltInAppSchema = z.object({ id: AppIdSchema, repository: WebUrlSchema });
+export type BuiltInApp = z.infer<typeof BuiltInAppSchema>;
+
 /** A repository as the marketplace lists it, with what it offers now. */
 export const AppRepositorySchema = z.object({
   id: z.string(),

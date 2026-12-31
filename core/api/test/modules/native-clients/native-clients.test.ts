@@ -76,7 +76,7 @@ let logoutTokens: string[];
 beforeEach(async () => {
   logoutTokens = [];
   core = await startTestCore({
-    builtIns: { repositories: [], nativeClients: [PLAIN, EXTENSION] },
+    builtIns: { apps: [], nativeClients: [PLAIN, EXTENSION] },
     fetch: async (input, init) => {
       const request = new Request(input, init);
       if (new URL(request.url).pathname.endsWith(APP_PROTOCOL_PATHS.backChannelLogout)) {

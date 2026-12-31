@@ -1,0 +1,38 @@
+[
+  {
+    "id": "drive",
+    "repository": "https://github.com/ismou-workspace/ismou/tree/main/apps/drive"
+  },
+  {
+    "id": "mail",
+    "repository": "https://github.com/ismou-workspace/ismou/tree/main/apps/mail"
+  },
+  {
+    "id": "calendar",
+    "repository": "https://github.com/ismou-workspace/ismou/tree/main/apps/calendar"
+  },
+  {
+    "id": "contacts",
+    "repository": "https://github.com/ismou-workspace/ismou/tree/main/apps/contacts"
+  },
+  {
+    "id": "notes",
+    "repository": "https://github.com/ismou-workspace/ismou/tree/main/apps/notes"
+  },
+  {
+    "id": "office",
+    "repository": "https://github.com/ismou-workspace/ismou/tree/main/apps/office"
+  },
+  {
+    "id": "google",
+    "repository": "https://github.com/ismou-workspace/ismou/tree/main/apps/google"
+  },
+  {
+    "id": "dav",
+    "repository": "https://github.com/ismou-workspace/ismou/tree/main/apps/dav"
+  },
+  {
+    "id": "pass",
+    "repository": "https://github.com/ismou-workspace/ismou/tree/main/apps/pass"
+  }
+]

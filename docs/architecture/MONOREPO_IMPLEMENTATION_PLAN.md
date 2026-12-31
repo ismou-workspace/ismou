@@ -428,11 +428,15 @@ Keep installation, enrollment, bundle layout, sandboxing, origins, and administr
 
 At clean cutover, change:
 
-- `core/api/src/modules/marketplace/built-in-repositories.json` to the new monorepo folder URLs.
+- `core/api/src/modules/marketplace/built-in-apps.json` to the new monorepo folder URLs.
 - `CORE_RELEASES_REPOSITORY` in `core/contracts/src/core-updates.ts` to the new monorepo `tree/main/core` folder.
 - App and core bundle URLs to the new artifact-qualified GitHub releases.
 
 Do not add old and new built-ins side by side and do not build old-installation migrations; the owner authorized a clean break.
+
+Since then, the core declares its own apps in `built-in-apps.json` (id and repository) and
+reconciles their repositories at start: an earlier address of one of Ismou's own apps moves its
+installations to the declared repository and goes, and these apps update with the core.
 
 ### 7.2 Stale pointer downgrade protection
 

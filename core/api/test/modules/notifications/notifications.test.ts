@@ -33,7 +33,7 @@ beforeEach(async () => {
   pushService = createPushService();
   core = await startTestCore({
     pushFetch: pushService.fetch,
-    builtIns: { repositories: [], nativeClients: [MANIFEST] },
+    builtIns: { apps: [], nativeClients: [MANIFEST] },
   });
   ada = createTestBrowser();
   grace = createTestBrowser();

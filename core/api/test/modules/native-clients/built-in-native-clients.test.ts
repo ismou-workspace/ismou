@@ -32,7 +32,7 @@ async function startCore(manifests: NativeClientManifest[], database?: CoreDatab
   await core?.close();
   core = await startTestCore({
     database,
-    builtIns: { repositories: [], nativeClients: manifests },
+    builtIns: { apps: [], nativeClients: manifests },
   });
   return core;
 }

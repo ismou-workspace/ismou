@@ -106,6 +106,15 @@ export function createInstallationRepository(database: CoreDatabase) {
       return row && toRecord(row);
     },
 
+    /** The repository its releases are read from (the core moved it, with an update). */
+    setRepository(appId: string, repositoryId: string) {
+      database
+        .update(installations)
+        .set({ repositoryId })
+        .where(eq(installations.appId, appId))
+        .run();
+    },
+
     delete(appId: string): boolean {
       return database.delete(installations).where(eq(installations.appId, appId)).run().changes > 0;
     },

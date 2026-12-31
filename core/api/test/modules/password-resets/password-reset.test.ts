@@ -23,7 +23,7 @@ let adminId: string;
 let graceId: string;
 
 beforeEach(async () => {
-  core = await startTestCore({ builtIns: { repositories: [], nativeClients: [MANIFEST] } });
+  core = await startTestCore({ builtIns: { apps: [], nativeClients: [MANIFEST] } });
   admin = createTestBrowser();
   grace = createTestBrowser();
   adminId = (await register(core, admin, 'ada@example.com')).account.id;
